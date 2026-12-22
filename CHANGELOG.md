@@ -62,6 +62,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- `@mirabase/n8n-nodes-mirabase` (`integrations/js/n8n/`, private until #226 is complete): an n8n community node with the
+  `Mirabase API` credential (tested on `GET /v2/whoami`) and the File (write, read, list, delete) and Retrieval
+  (search, context pack, answer) resources. It has no run-time dependencies and builds to CommonJS for n8n. The rest of
+  #226 follows.
 - `mirabase-llamaindex` now provides `mirabase_tools` for agents to search, answer with citations, read, write and list files.
 - `@mirabase/migrate`: the `graphiti` source also reads the Graphiti REST server's responses (`{ facts }` from
   `POST /search` or `/get-memory`, the episode list from `GET /episodes/{group_id}`), not only a Cypher dump of the
@@ -105,6 +109,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - `@mirabase/migrate` recognises a Claude Code project folder (one with a `CLAUDE.md`, `CLAUDE.local.md`,
   `.claude/CLAUDE.md` or a rule in `.claude/rules/` at its root) without being told the source.
 - `@mirabase/vercel-ai`: `examples/answer-with-citations.ts` answers with `generateText` and `streamText` through `mirabaseAnswerModel`, with no model key, and prints each cited path; without an answer model it says `answer_not_configured` and how to connect one.
+- From this version on, every release carries the installer: `https://github.com/mirabase/mirabase/releases/latest/download/install.sh` is the one of the newest final release, listed in its checksum file and covered by its signed build provenance. For a copy you downloaded, `gh attestation verify install.sh --repo mirabase/mirabase` checks that a workflow of this repository signed it, and `gh release verify-asset install.sh --repo mirabase/mirabase` that it is the one of the latest release. Like the script on `main`, it installs the latest release unless `MIRABASE_VERSION` is set.
 - Console: in an empty Space the Overview opens with one block to start from. Write a memory or upload files there, ask
   about them, and get an answer with its source; or copy one prompt that connects an agent and carries an API key made
   for that agent alone, limited to the Space. It shows how far processing is and says when the agent has connected.
@@ -179,6 +184,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 - The link to the API page in the README of `@mirabase/sdk` and of `mirabase` on PyPI was relative to this repository and
   led nowhere from the registry pages.
 - The README of `@mirabase/cli` describes the console that `mirabase web` opens, and says that `sync` pushes to a branch.
+- Starter: step 5 of the demo waits for the context pack to have the edited file, as step 4 does for search. It asked
+  once, so on a slow machine it could end with "The edited version is not in the pack yet".
 - Console: Connected agents lists a person's own API key once an agent has used it (the request log holds a request made
   with it over MCP), whatever the key is called; before, such a key was hidden unless its name started with "Agent · ".
   The person's other working keys are behind "Show other API keys", each with its last client, because requests from an
@@ -371,6 +378,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   An image built `FROM` the engine image therefore no longer finds Node's C headers, the `NODE_VERSION` and
   `YARN_VERSION` variables, or the `nodejs` command that the amd64 image had.
   Pull the new image to get this: no setting changes and no data is migrated for it.
+- CLI: built with Go 1.27.5 (it was 1.27.3), which has the security fixes of Go 1.27.4 and 1.27.5. Four of them are in
+  code that the CLI uses: two in the HTTP client, one in the local server of `mirabase web` and one in reading JSON.
+  Building the CLI from source now needs Go 1.27.5.
 - CLI: when no `mirabase mount` or `mirabase sync` is running for a workspace, `mirabase drain` checks
   `MIRABASE_API_URL` (or the address saved with the workspace) as the other commands do, so it refuses a plain-http
   address on a public host, a link-local address, or a query or a fragment instead of sending the key and the queued

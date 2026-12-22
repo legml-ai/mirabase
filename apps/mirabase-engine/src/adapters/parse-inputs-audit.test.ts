@@ -194,6 +194,51 @@ describe("email body", () => {
     expect((parsed.meta?.["downgrades"] as readonly string[]).join("；")).toContain("decoded as gbk")
   })
 
+  test("text without a declared charset is not guessed when it is UTF-8 or names its charset in a <meta> tag", async () => {
+    const mixed = await parseEmailFile({
+      bytes: eml(
+        'From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="M"\n\n'
+          + "--M\nContent-Type: text/plain\n\n各位同事：本月报销。\n--M\nContent-Type: text/plain; charset=gb2312\n\n",
+        gbk("请于周五前提交。\r\n--M--\r\n"),
+      ),
+      filename: "m.eml",
+      mime: "message/rfc822",
+    })
+    expect(mixed.content).toContain("各位同事：本月报销。")
+    expect(mixed.content).toContain("请于周五前提交。")
+    expect(mixed.meta?.["downgrades"]).toBeUndefined()
+    const html = await parseEmailFile({
+      bytes: eml(
+        "From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: text/html\n\n",
+        gbk("<html><head><meta charset=gb2312></head><body><p>本月报销请于周五前提交。</p></body></html>"),
+      ),
+      filename: "m.eml",
+      mime: "message/rfc822",
+    })
+    expect(html.content).toContain("本月报销请于周五前提交。")
+    expect((html.meta?.["downgrades"] as readonly string[]).join("; ")).not.toContain("sniffed")
+  })
+
+  test.each([
+    ["a byte order mark", "\uFEFF"],
+    ["the >From line of a mailbox export", ">From a@example.com Mon Jul 27 09:15:00 2026\n"],
+    ["a line wrapped without indentation", "References: <a@example.com>\n<b@example.com>\n"],
+  ])("%s in the header block does not turn the MIME source into text", async (_name, first) => {
+    const parsed = await parseEmailFile({
+      bytes: eml(
+        `${first}From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="M"\n\n`
+          + "--M\nContent-Type: text/plain; charset=utf-8\n\nbody text\n"
+          + "--M\nContent-Type: application/pdf; name=a.pdf\nContent-Transfer-Encoding: base64\n\nJVBERi0xLjQ=\n--M--\n",
+        new Uint8Array(),
+      ),
+      filename: "m.eml",
+      mime: "message/rfc822",
+    })
+    expect(parsed.title).toBe("s")
+    expect(parsed.content).toContain("body text")
+    expect(parsed.content).not.toContain("JVBERi0xLjQ=")
+  })
+
   test("an email over the size limit is a permanent failure", async () => {
     const error = await parseEmailFile({ bytes: new Uint8Array(33 * 1024 * 1024), filename: "big.eml", mime: "message/rfc822" })
       .then(() => undefined, (caught: unknown) => caught)

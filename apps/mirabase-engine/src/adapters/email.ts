@@ -56,35 +56,86 @@ const REPLACEMENT_CHARACTER = "\uFFFD"
 // declare none.
 const TEXT_CONTENT_TYPE_HEADER = /^content-type:[ \t]*text\/[^\r\n]*(?:\r?\n[ \t][^\r\n]*)*/gimu
 
+const BYTE_ORDER_MARK = "\u00EF\u00BB\u00BF"
+// What postal-mime accepts in a header block: a fold, the `From ` line of a mailbox file, a field.
+const HEADER_LINE = /^(?:[ \t]|From |[!-9;-~]*[ \t]*:)/u
+
 /**
- * Handles 8-bit bodies without a declared charset, which postal-mime decodes leniently as UTF-8, turning GBK text into
- * U+FFFD. When the message bytes are not valid UTF-8, the body encoding is guessed and declared on the text parts that
- * have no charset, and the message is parsed again. Parts that declare a charset are untouched. The guessed encoding is
- * recorded in the downgrade list.
+ * Repairs the header block of the message. Since 4.1.4 postal-mime ends it at the first line that is neither a field nor
+ * a fold, so a byte order mark, the `>From ` line of a mailbox export or a line wrapped without indentation would turn
+ * the MIME source, base64 attachments included, into the text. A line after `;` or `,` is the wrapped rest of that field
+ * and is indented; any other broken line above Content-Type is dropped. Below it the body may start at that line.
  */
-function withGuessedBodyCharset(bytes: Uint8Array, filename: string): { readonly bytes: Uint8Array; readonly charset: string } | undefined {
-  let guessed: string
-  try {
-    const decoded = decodeTextBytes({ bytes, filename, mime: "message/rfc822" })
-    if (decoded.source !== "sniffed") return undefined
-    guessed = decoded.encoding
-  } catch {
-    return undefined
-  }
+function withReadableHeaders(bytes: Uint8Array): Uint8Array {
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const start = raw.toString("latin1", 0, 3) === BYTE_ORDER_MARK ? 3 : 0
+  const ends = [raw.indexOf("\n\r\n", start), raw.indexOf("\n\n", start)].filter((at) => at !== -1)
+  const end = ends.length === 0 ? raw.length : Math.min(...ends)
+  const source = raw.toString("latin1", start, end)
+  const lines = source.split("\n")
+  const contentType = lines.findIndex((line) => /^content-type[ \t]*:/iu.test(line))
+  const head = lines.flatMap((line, at) => {
+    if (line.trim() === "" || HEADER_LINE.test(line)) return [line]
+    if (/[;,]\s*$/u.test(lines[at - 1] ?? "")) return [` ${line}`]
+    return at > contentType ? [line] : []
+  }).join("\n")
+  if (start === 0 && head === source) return bytes
+  return Uint8Array.from(Buffer.concat([Buffer.from(head, "latin1"), raw.subarray(end)]))
+}
+
+/**
+ * Whether an HTML part names its charset in a <meta> tag; postal-mime reads that from the first 1,024 bytes of the
+ * part. `rest` is the message from the end of the part's Content-Type field on.
+ */
+function namesCharsetInMeta(rest: string): boolean {
+  const body = rest.search(/\n\r?\n/u)
+  return body !== -1 && /<meta\b[^<>]*\bcharset\s*=/iu.test(rest.slice(body, body + 1024))
+}
+
+/** The message with `charset` declared on every text part that names none, or undefined when every part names one. */
+function withDeclaredCharset(bytes: Uint8Array, charset: string): Uint8Array | undefined {
   const raw = Buffer.from(bytes).toString("latin1")
-  let patched = raw.replace(TEXT_CONTENT_TYPE_HEADER, (header) =>
-    /charset\s*=/iu.test(header) ? header : `${header}; charset=${guessed}`)
+  let patched = raw.replace(TEXT_CONTENT_TYPE_HEADER, (header, at: number) => {
+    const end = at + header.length
+    const named = /charset\s*=/iu.test(header)
+      || (/^content-type:[ \t]*text\/html/iu.test(header) && namesCharsetInMeta(raw.slice(end, end + 4096)))
+    return named ? header : `${header}; charset=${charset}`
+  })
   // The message has no Content-Type at all (RFC default text/plain): add one at the top.
   const headEnd = /\r?\n\r?\n/u.exec(patched)?.index ?? patched.length
   if (!/^content-type:/imu.test(patched.slice(0, headEnd))) {
-    patched = `Content-Type: text/plain; charset=${guessed}\r\n${patched}`
+    patched = `Content-Type: text/plain; charset=${charset}\r\n${patched}`
   }
-  if (patched === raw) return undefined
-  return { bytes: Uint8Array.from(Buffer.from(patched, "latin1")), charset: guessed }
+  return patched === raw ? undefined : Uint8Array.from(Buffer.from(patched, "latin1"))
 }
 
-function hasReplacementCharacters(email: Email): boolean {
-  return (email.text ?? "").includes(REPLACEMENT_CHARACTER) || (email.html ?? "").includes(REPLACEMENT_CHARACTER)
+function replacementCharacters(email: Email): number {
+  return `${email.text ?? ""}${email.html ?? ""}`.split(REPLACEMENT_CHARACTER).length - 1
+}
+
+/**
+ * Handles 8-bit bodies without a declared charset. postal-mime reads them as UTF-8, or as windows-1252 when they are
+ * not UTF-8, and does not say which, so GBK text would be stored as Latin letters. When the message bytes are not valid
+ * UTF-8, the parts without a charset are first declared as UTF-8: if that adds U+FFFD, they are not UTF-8, and the
+ * message is parsed again with the guessed encoding declared on them. Parts that name a charset, in the header or in an
+ * HTML <meta> tag, are untouched. The guessed encoding is recorded in the downgrade list.
+ */
+async function withGuessedBodyCharset(
+  email: Email, bytes: Uint8Array, filename: string,
+): Promise<{ readonly email: Email; readonly charset: string } | undefined> {
+  let charset: string
+  try {
+    const decoded = decodeTextBytes({ bytes, filename, mime: "message/rfc822" })
+    if (decoded.source !== "sniffed") return undefined
+    charset = decoded.encoding
+  } catch {
+    return undefined
+  }
+  const asUtf8 = withDeclaredCharset(bytes, "utf-8")
+  const asGuessed = withDeclaredCharset(bytes, charset)
+  if (asUtf8 === undefined || asGuessed === undefined) return undefined
+  if (replacementCharacters(await PostalMime.parse(asUtf8)) <= replacementCharacters(email)) return undefined
+  return { email: await PostalMime.parse(asGuessed), charset }
 }
 
 type EmailBody = {
@@ -170,13 +221,12 @@ export async function parseEmailFile(file: FilePayload): Promise<ParsedDocument>
 
   let email: Email
   try {
-    email = await PostalMime.parse(file.bytes)
-    if (hasReplacementCharacters(email)) {
-      const guessed = withGuessedBodyCharset(file.bytes, file.filename)
-      if (guessed !== undefined) {
-        email = await PostalMime.parse(guessed.bytes)
-        downgrades.push(`body declares no charset; decoded as ${guessed.charset} (sniffed, not declared)`)
-      }
+    const bytes = withReadableHeaders(file.bytes)
+    email = await PostalMime.parse(bytes)
+    const guessed = await withGuessedBodyCharset(email, bytes, file.filename)
+    if (guessed !== undefined) {
+      email = guessed.email
+      downgrades.push(`body declares no charset; decoded as ${guessed.charset} (sniffed, not declared)`)
     }
   } catch (error) {
     // Fall back to plain text rather than failing the entry, and record the downgrade.

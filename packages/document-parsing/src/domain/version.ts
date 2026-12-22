@@ -10,5 +10,8 @@
  *
  * "4": radical code points in the PDF text layer are folded to the unified ideographs, and a PDF metadata
  * title that is the file name of another format (`q4-review.html`) gives way to the first line.
+ *
+ * "5": PDFs are read with unpdf 3 (PDF.js 6.5), where a glyph with its own combining mark no longer splits a word, and
+ * e-mail with postal-mime 4, which reads recipients, repeated fields, encoded forwards and charsets differently.
  */
-export const PARSER_VERSION = "4"
+export const PARSER_VERSION = "5"

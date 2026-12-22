@@ -153,6 +153,14 @@ Template for each release. Keep the headings in this order and leave out the emp
   console `mirabase web` serves sends its own that way.
 - Console, on a phone: a page's button (Refresh, New key, New Space) is on the title's row when it fits there. It took a
   row of its own under the description.
+- Parser version 4 → 5 (`PARSER_VERSION` in `@mirabase/document-parsing`), for PDF and e-mail files. PDFs are read with
+  unpdf 3 (PDF.js 6.5): a glyph that carries its own combining mark, as in Thai, Hindi and Latin text with decomposed
+  accents, no longer puts a space or a line break inside the word. E-mail is read with postal-mime 4: recipients keep
+  their order, the first of two `Subject` lines counts, an HTML body that names its charset in a `<meta>` tag is read
+  with it, and a forwarded message encoded as base64 or quoted-printable is listed as an attachment instead of being
+  quoted in the text. Every Entry parsed with version 4 is now stale: existing files keep their old text until they are
+  written again or reprocessed with `POST /v2/entries/{entry_id}/reprocess` (see
+  [Upgrading](docs/self-hosting.md#upgrading)).
 
 ### Fixed
 

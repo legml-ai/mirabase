@@ -220,23 +220,110 @@ describe("email body", () => {
   })
 
   test.each([
-    ["a byte order mark", "\uFEFF"],
-    ["the >From line of a mailbox export", ">From a@example.com Mon Jul 27 09:15:00 2026\n"],
-    ["a line wrapped without indentation", "References: <a@example.com>\n<b@example.com>\n"],
-  ])("%s in the header block does not turn the MIME source into text", async (_name, first) => {
+    ["that names UTF-8", '<meta charset="utf-8">'],
+    ["after the first 1,024 bytes", `<style>${"a{b:c}".repeat(200)}</style><meta charset=gb2312>`],
+  ])("a <meta> tag %s does not keep a GBK body from being recognized", async (_name, head) => {
     const parsed = await parseEmailFile({
       bytes: eml(
-        `${first}From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="M"\n\n`
-          + "--M\nContent-Type: text/plain; charset=utf-8\n\nbody text\n"
-          + "--M\nContent-Type: application/pdf; name=a.pdf\nContent-Transfer-Encoding: base64\n\nJVBERi0xLjQ=\n--M--\n",
-        new Uint8Array(),
+        "From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: text/html\n\n",
+        gbk(`<html><head>${head}</head><body><p>本月报销请于周五前提交。</p></body></html>`),
       ),
       filename: "m.eml",
       mime: "message/rfc822",
     })
+    expect(parsed.content).toContain("本月报销请于周五前提交。")
+    expect((parsed.meta?.["downgrades"] as readonly string[]).join("; ")).toContain("decoded as gbk")
+  })
+
+  test("a GBK message without any Content-Type is recognized", async () => {
+    const parsed = await parseEmailFile({
+      bytes: eml("From: a@example.com\nSubject: s\n\n", gbk("各位同事：本月报销请于周五前提交。")),
+      filename: "m.eml",
+      mime: "message/rfc822",
+    })
+    expect(parsed.content).toContain("本月报销请于周五前提交。")
+  })
+
+  test("8-bit bytes of a part that declares its charset cause no guess for an ASCII part without one", async () => {
+    const parsed = await parseEmailFile({
+      bytes: eml(
+        'From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="M"\n\n'
+          + "--M\nContent-Type: text/plain\n\nplain words\n--M\nContent-Type: text/plain; charset=iso-8859-1\n\n",
+        Buffer.from("caf\u00E9\r\n--M--\r\n", "latin1"),
+      ),
+      filename: "m.eml",
+      mime: "message/rfc822",
+    })
+    expect(parsed.content).toContain("plain words")
+    expect(parsed.content).toContain("caf\u00E9")
+    expect(parsed.meta?.["downgrades"]).toBeUndefined()
+  })
+
+  test("one damaged byte in UTF-8 text without a declared charset costs one character, and the downgrade is recorded", async () => {
+    const parsed = await parseEmailFile({
+      bytes: eml(
+        "From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: text/plain\n\n",
+        Buffer.concat([Buffer.from("各位同事：本月报销。"), Buffer.from([0xff]), Buffer.from("请于周五前提交。")]),
+      ),
+      filename: "m.eml",
+      mime: "message/rfc822",
+    })
+    expect(parsed.content).toContain("各位同事：本月报销。\uFFFD请于周五前提交。")
+    expect((parsed.meta?.["downgrades"] as readonly string[]).join("; ")).toContain("invalid bytes replaced")
+  })
+
+  const MAIL_SOURCE = 'From: a@example.com\nSubject: s\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="M"\n\n'
+    + "--M\nContent-Type: text/plain; charset=utf-8\n\nbody text,\n"
+    + "--M\nContent-Type: application/pdf; name=a.pdf\nContent-Transfer-Encoding: base64\n\nJVBERi0xLjQ=\n--M--\n"
+
+  const WRAPPED_LINE = "References: <a@example.com>\n<b@example.com>\n" + MAIL_SOURCE
+
+  test.each([
+    ["a byte order mark", encoder.encode("\uFEFF" + MAIL_SOURCE)],
+    ["UTF-16 with a byte order mark", Buffer.from("\uFEFF" + MAIL_SOURCE, "utf16le")],
+    ["UTF-16 with the high byte first", Buffer.from("\uFEFF" + MAIL_SOURCE, "utf16le").swap16()],
+    ["the >From line of a mailbox export", encoder.encode(">From a@example.com Mon Jul 27 09:15:00 2026\n" + MAIL_SOURCE)],
+    ["a line wrapped without indentation", encoder.encode(WRAPPED_LINE)],
+    ["the same with CRLF", encoder.encode(WRAPPED_LINE.replaceAll("\n", "\r\n"))],
+    ["the same with CR CR LF", encoder.encode(WRAPPED_LINE.replaceAll("\n", "\r\r\n"))],
+    ["a boundary wrapped without indentation", encoder.encode(MAIL_SOURCE.replace("; boundary", ";\nboundary"))],
+    ["part parameters wrapped without indentation", encoder.encode(MAIL_SOURCE.replace("; charset", ";\ncharset").replace("; name", ";\nname"))],
+  ])("%s does not turn the MIME source into text", async (_name, bytes) => {
+    const parsed = await parseEmailFile({ bytes, filename: "m.eml", mime: "message/rfc822" })
     expect(parsed.title).toBe("s")
-    expect(parsed.content).toContain("body text")
-    expect(parsed.content).not.toContain("JVBERi0xLjQ=")
+    expect(parsed.meta?.["from"]).toBe("a@example.com")
+    expect(parsed.content.endsWith("\n\nbody text,")).toBe(true)
+    expect(parsed.meta?.["attachments"]).toMatchObject([{ filename: "a.pdf", bytes: 8 }])
+  })
+
+  test.each([
+    [">From line", ">From a@example.com Mon Jul 27 09:15:00 2026\nSubject: s\nTo: b@example.com\n\nbody text"],
+    ["wrapped References", "References: <a@example.com>\n<b@example.com>\nSubject: s\nTo: b@example.com\n\nbody text"],
+    ["wrapped line below Content-Type", "Subject: s\nContent-Type: text/plain; charset=utf-8\nReferences: <a@example.com>\n<b@example.com>\n"
+      + "To: b@example.com\nContent-Transfer-Encoding: base64\n\nYm9keSB0ZXh0"],
+  ])("the headers after a broken line are read whether or not Content-Type follows: %s", async (_name, source) => {
+    const parsed = await parseEmailFile({ bytes: encoder.encode(source), filename: "m.eml", mime: "message/rfc822" })
+    expect(parsed.title).toBe("s")
+    expect(parsed.meta?.["to"]).toEqual(["b@example.com"])
+    expect(parsed.content.endsWith("\n\nbody text")).toBe(true)
+  })
+
+  test("a subject and a recipient list wrapped without indentation keep their second line", async () => {
+    const source = "Subject: a long subject that\nwraps here\nTo: b@example.com,\nc@example.com\n\nbody text"
+    const parsed = await parseEmailFile({ bytes: encoder.encode(source), filename: "m.eml", mime: "message/rfc822" })
+    expect(parsed.title).toBe("a long subject that wraps here")
+    expect(parsed.meta?.["to"]).toEqual(["b@example.com", "c@example.com"])
+  })
+
+  test.each([
+    ["without headers", "", "Hello team,\nplease set this header;\nContent-Type: text/plain\n\nthanks"],
+    ["after an empty first line", "\n", "Hello team,\nplease set this header;\nContent-Type: text/plain\nand then restart\n\nthanks"],
+    ["after a line of one space", "Subject: s\n \n", "Hello team,\nplease set this header;\nContent-Type: text/plain\n\nthanks"],
+    ["with no empty line after the headers", "Subject: s\n", "Hello team,\nplease set this header;\nContent-Type: text/plain\nand then restart\n\nthanks"],
+    ["that ends in a line like a field", "Subject: s\n", "Hello team,\nplease restart the server\nNote: before noon\n\nthanks"],
+  ])("a body with lines that look like headers is kept unchanged: %s", async (_name, head, body) => {
+    const parsed = await parseEmailFile({ bytes: encoder.encode(head + body), filename: "m.eml", mime: "message/rfc822" })
+    expect(parsed.content.endsWith(body)).toBe(true)
   })
 
   test("an email over the size limit is a permanent failure", async () => {

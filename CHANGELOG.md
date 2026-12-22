@@ -157,9 +157,13 @@ Template for each release. Keep the headings in this order and leave out the emp
   unpdf 3 (PDF.js 6.5): a glyph that carries its own combining mark, as in Thai, Hindi and Latin text with decomposed
   accents, no longer puts a space or a line break inside the word. E-mail is read with postal-mime 4: recipients keep
   their order, the first of two `Subject` lines counts, an HTML body that names its charset in a `<meta>` tag is read
-  with it, and a forwarded message encoded as base64 or quoted-printable is listed as an attachment instead of being
-  quoted in the text. Every Entry parsed with version 4 is now stale: existing files keep their old text until they are
-  written again or reprocessed with `POST /v2/entries/{entry_id}/reprocess` (see
+  with it, a header line wrapped without indentation is kept as part of its field, and a message saved as UTF-16 is read.
+  A forwarded message encoded as base64 or quoted-printable is listed as an attachment instead of being quoted in the
+  text, so search no longer finds the text inside it. For e-mail text that names no charset and is not UTF-8: a base64
+  or quoted-printable part is read as windows-1252, and when no known encoding fits an unencoded message, it is still
+  read as UTF-8 and the Entry's downgrade list now says so. Only the output for PDF and e-mail files changes. Existing
+  files keep their old text until their content changes or they are reprocessed with
+  `POST /v2/entries/{entry_id}/reprocess`, which can make model calls (see
   [Upgrading](docs/self-hosting.md#upgrading)).
 
 ### Fixed

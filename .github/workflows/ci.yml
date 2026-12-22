@@ -91,13 +91,20 @@ jobs:
           cache: pnpm
       # Media and image tests in the unit tier run the real ffmpeg and ffprobe; the runner image does not ship them.
       - name: Media tools used by some engine tests
+        timeout-minutes: 15
         run: &install-media |
           # Both packages come from Ubuntu. Isolate this install from unrelated vendor feeds on hosted runners.
           sources=/etc/apt/sources.list.d/ubuntu.sources
           if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
           [[ -s "$sources" ]] || { echo "::error::Missing Ubuntu package sources"; exit 1; }
           apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
-          sudo apt-get "${apt_options[@]}" update --error-on=any
+          # This takes half a minute, but a mirror can stop answering without an error (it once held the step until the
+          # job's 30-minute limit). So the download has its own time limits, and three tries.
+          download() {
+            sudo timeout 90 apt-get "${apt_options[@]}" update --error-on=any &&
+              sudo timeout 180 apt-get "${apt_options[@]}" install -y --no-install-recommends --download-only ffmpeg poppler-utils
+          }
+          download || download || download
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends ffmpeg poppler-utils
       - run: pnpm install --frozen-lockfile
       - name: Domain packages
@@ -228,6 +235,7 @@ jobs:
         run: |
           pnpm -C examples -r typecheck
           pnpm -C examples/coding-agent-memory test
+          pnpm -C examples/per-user-memory test
           pnpm -C examples/sandcastle-memory test
           pnpm -C examples/battle-training-mcp test
           pnpm -C examples/mcp-setup test
@@ -359,6 +367,14 @@ jobs:
         env:
           # A snapshot uploads nothing and writes the cask to dist/; the token's template must still render.
           HOMEBREW_TAP_TOKEN: unused
+      # An extra file of the release (.goreleaser.yaml). GoReleaser stops when the file is missing, but not when only
+      # one of the two lists names it: the release would then stop at cli-bundle, after cli, which cannot run again.
+      - name: The release has the installer, and its checksum file lists it
+        working-directory: clients/mirabase-cli
+        run: |
+          sum=$(shasum -a 256 ../../scripts/install.sh | cut -d' ' -f1)
+          grep -qxF "$sum  install.sh" dist/mirabase_*_SHA256SUMS || { echo "the checksum file has no line for scripts/install.sh" >&2; exit 1; }
+          [ "$(grep -cxF '    - glob: "../../scripts/install.sh"' .goreleaser.yaml)" = 2 ] || { echo "checksum.extra_files and release.extra_files must both name scripts/install.sh" >&2; exit 1; }
       # A path, not --cask: brew style takes a file path only when the kind of its arguments is not given.
       - name: brew style on the cask
         working-directory: clients/mirabase-cli
@@ -429,6 +445,7 @@ jobs:
           docker compose -f docker-compose.object-store-test.yml up -d --wait objects
           docker compose -f docker-compose.object-store-test.yml run --rm bucket
       - name: Media tools used by some engine tests
+        timeout-minutes: 15
         run: *install-media
       - run: pnpm install --frozen-lockfile
       - name: Engine tests on real services (shard ${{ matrix.shard }} of 4)
@@ -750,10 +767,11 @@ jobs:
           bash examples/quickstart.sh
           pnpm install --frozen-lockfile && pnpm --filter @mirabase/sdk build
           node examples/quickstart.mjs
-          # Install the SDK from this checkout. The pinned build backend is its only build dependency.
+          # Install the SDK from this checkout. The pinned build backend is its only build dependency. The wheel's name has no
+          # variable in it, so that Scorecard sees a local file and not a download.
           python -m pip install --only-binary :all: --require-hashes -r scripts/publish/python-build-requirements.txt
           python -m pip wheel --no-deps --no-index --no-build-isolation -q -w "$RUNNER_TEMP/sdk-wheel" ./sdk-python
-          python -m pip install --no-index "$RUNNER_TEMP"/sdk-wheel/mirabase-*.whl
+          (cd "$RUNNER_TEMP/sdk-wheel" && python -m pip install --no-index mirabase-*.whl)
           python examples/quickstart.py
       - name: Remove the starter
         if: always()
@@ -821,7 +839,7 @@ jobs:
           set -euo pipefail
           if docker compose config | grep -n 'ca.key\|\.self-host/ca'; then echo "the authority's key directory is mounted" >&2; exit 1; fi
           # From a container on the object store's network: the S3 port answers; the master, volume and filer ports do not.
-          probe() { docker run --rm --network mirabase_store curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 -sk -o /dev/null -m 3 -w '%{http_code}' "$1" || true; }
+          probe() { docker run --rm --network mirabase_store curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -sk -o /dev/null -m 3 -w '%{http_code}' "$1" || true; }
           [ "$(probe https://objects:8333/)" = 403 ]
           for port in 9333 8080 8888; do
             code=$(probe "http://objects:$port/"); [ "$code" = 000 ] || { echo "objects:$port answered $code" >&2; exit 1; }

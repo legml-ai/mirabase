@@ -1,7 +1,8 @@
-# One release, from one tag. Pushing vX.Y.Z (or vX.Y.Z-rc.N) on main runs:
+# One release, from one tag. Pushing vX.Y.Z (or vX.Y.Z-rc.N) on main, or on the branch release/X.Y.Z, runs:
 #
-#   verify     the tagged commit is on main and CI passed on it (it waits up to 45 minutes for a CI run that is still
-#              going); the tag names the version in every package; CHANGELOG.md has the entry
+#   verify     the tagged commit is on main, or the tip of release/X.Y.Z for a fix release, and CI passed on it (it
+#              waits up to 45 minutes for a CI run that is still going); the tag names the version in every package;
+#              CHANGELOG.md has the entry
 #
 # then two lines side by side. The image line waits for nothing; every job that publishes a package waits for `image`,
 # so a release whose image fails a check publishes no package at all, and never leaves npm, PyPI, the Go proxy and
@@ -14,7 +15,8 @@
 #              all-in-one-notes: when it fails, the run shows it, and the engine, chart and packages go out all the same
 #   chart      the Helm chart as an OCI artifact, with the release's version, once the image has its tags
 #   install-script
-#              the README's one-line installer (scripts/install.sh) of this tag, logged out, on the tagged image
+#              the README's one-line installer (scripts/install.sh) of this tag, logged out, on the tagged image; cli
+#              waits for it, because the release carries that script
 #
 #   notes      drafts the GitHub release from CHANGELOG.md and the merged pull requests (release-notes.yml)
 #   sdk        builds the TypeScript and Python SDKs reproducibly and checks that no published file would change
@@ -23,9 +25,10 @@
 #              cli-npm (below), which uses the npm environment too.
 #   go-sdk     tags sdk-go/vX.Y.Z and clients/mirabase-cli/vX.Y.Z, the two Go modules (release-go-sdk.yml)
 #   cli-build  the CLI's tests and shell completions, in a job without credentials
-#   cli        GoReleaser, without its before hooks (cli-build ran them): CLI archives on the draft GitHub release, the
-#              Homebrew tap updated
-#   cli-attest the signed build provenance of every file on the release (CLI archives, SDK files, checksum files)
+#   cli        GoReleaser, without its before hooks (cli-build ran them): CLI archives and install.sh on the draft
+#              GitHub release, the Homebrew tap updated
+#   cli-attest the signed build provenance of every file on the release (CLI archives, install.sh, SDK files,
+#              checksum files)
 #   cli-bundle checks every file on the draft against that provenance, attaches it (mirabase_X.Y.Z.sigstore.json and
 #              mirabase_X.Y.Z.intoto.jsonl) and publishes the release. Nothing is attached after that, so a release
 #              is complete, and can be immutable, from the moment it is public
@@ -101,16 +104,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - name: The tagged commit is on main
+      - name: The tagged commit is on main, or the tip of this version's release branch
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
-          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
-            echo "$GITHUB_REF_NAME points at a commit that is not on main ($status)" >&2
-            exit 1
-          fi
-      # The release runs only the SDK tests itself; everything else was tested by ci.yml when the commit reached main.
+        run: scripts/publish/release-commit.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+      # The release runs only the SDK tests itself; everything else was tested by ci.yml: on main when the commit got
+      # there, on a release branch by the run started by hand (docs/releasing.md).
       # A tag pushed right after its commit reached main finds CI still running (0.11.5 was stopped here at once), so
       # this waits for it: up to 45 minutes while a ci.yml run of the commit is queued or in progress, or none has
       # started yet. It stops at once when every run of the commit has ended and none passed: fix the cause or re-run
@@ -124,8 +123,9 @@ jobs:
         run: |
           deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
           runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100"
+          # A run of a pull request does not count: it tested the merge with the base branch, not this commit.
           # passed, still going, all: three numbers on one line
-          counts='[([.workflow_runs[] | select(.conclusion == "success")] | length), ([.workflow_runs[] | select(.status != "completed")] | length), (.workflow_runs | length)] | @tsv'
+          counts='[.workflow_runs[] | select(.event != "pull_request")] | [(map(select(.conclusion == "success")) | length), (map(select(.status != "completed")) | length), length] | @tsv'
           while :; do
             if line=$(gh api "$runs" --jq "$counts"); then
               read -r passed going all <<<"$line"
@@ -138,7 +138,7 @@ jobs:
                 exit 1
               fi
               if [ "$all" -eq 0 ]; then
-                echo "ci.yml has not started a run for $GITHUB_SHA yet; waiting"
+                echo "ci.yml has not started a run for $GITHUB_SHA yet; waiting (a push to a release branch starts none: start it by hand, docs/releasing.md)"
               else
                 echo "ci.yml on $GITHUB_SHA: $going of $all run(s) still going; waiting"
               fi
@@ -745,8 +745,10 @@ jobs:
           if-no-files-found: error
 
   cli:
-    needs: [verify, notes, sdk, go-sdk, cli-build] # sdk for the digest of its files; go-sdk already waits for it
-    if: ${{ !cancelled() && needs.go-sdk.result == 'success' && needs.notes.result == 'success' && needs.cli-build.result == 'success' }}
+    # sdk for the digest of its files (go-sdk already waits for it); install-script because the release carries that
+    # script, and a published release can no longer change it.
+    needs: [verify, notes, sdk, go-sdk, cli-build, install-script]
+    if: ${{ !cancelled() && needs.go-sdk.result == 'success' && needs.notes.result == 'success' && needs.cli-build.result == 'success' && needs.install-script.result == 'success' }}
     runs-on: ubuntu-latest
     # Holds the tap App's id and private key; no reviewers needed (the SDK environments already were the approval).
     environment: homebrew
@@ -890,8 +892,8 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
-  # Build provenance for every file on the release: the CLI archives, the SDK files and the two checksum files, in one
-  # attestation whose subjects are the lines of those checksum files. Verifiable with
+  # Build provenance for every file on the release: the CLI archives, install.sh, the SDK files and the two checksum
+  # files, in one attestation whose subjects are the lines of those checksum files. Verifiable with
   # gh attestation verify <file> --repo mirabase/mirabase
   # A job of its own because the archives are on the release by then and cli cannot run again: if Sigstore fails,
   # "Re-run failed jobs" runs this job alone. The release is still a draft, which this job's token cannot see, so the

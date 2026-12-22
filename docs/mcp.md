@@ -247,7 +247,7 @@ curl -fsS -X DELETE "$MIRABASE_API_URL/v2/spaces/$SPACE_ID/members/$AGENT_ID" -H
 
 The form creates the agent, makes it a member of each selected Space and issues one key limited to those Spaces (at most 100). If a step fails, it removes what it created. An agent reaches a Space only as a member, so a Space created later is added on the Connected agents page.
 
-In the local console the page also lists **Configured on this computer**: the agent applications `mirabase connect` knows, and whether each one's configuration points at this engine. The list is read-only; an application that is not configured shows the snippet to add.
+In the local console the page also lists **Configured on this computer**: the agent applications `mirabase connect` knows, and whether each one's configuration points at this engine. The list is read-only; an application marked **Manual setup** shows the snippet to add and, above it, what else to do, such as a variable to set.
 
 **On Mirabase Cloud** the page has two sections. Connections made by sign-in are described under [Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud). Below them, Owners and Admins see the API keys of the account, without the keys of the team's own members (the console cannot tell an agent's key from a person's otherwise), with the Spaces each key is limited to and the client that last used it, and can disconnect one, which revokes the key. Members do not see this section: the key list needs an Owner or Admin. To set roles, write modes and capabilities for a key's agent on Mirabase Cloud, use the requests above with an API key of an Owner or Admin.
 

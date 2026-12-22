@@ -364,7 +364,7 @@ What you need: Cursor (now Grok Build), and the agent's key in a variable that i
 export AGENT_AUTH="$AGENT_KEY"
 ```
 
-On Windows, set `AGENT_AUTH` as a user variable. Restart Cursor after a change.
+On Windows, set a user variable named `AGENT_AUTH` to the agent's key. Restart Cursor after a change.
 
 The second line copies the key to another name because Cursor's Agents Window on macOS and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, and the server then answers `401` ([Cursor's answer](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/7)). From the version that has the fix, `AGENT_KEY` works again: Cursor announced it for 3.37, and we have not seen it yet.
 
@@ -587,13 +587,13 @@ npx @mirabase/mcp install --auth key --api-url "$MIRABASE_API_URL" --key-env AGE
 
 For Claude Code it prints the `claude mcp add` command, also with `--yes`; run that command yourself. `--auth oauth` refuses a server that does not offer sign-in, and a run for DeepSeek Harness alone. `--auth key` checks the key in the variable first and writes nothing if the server refuses it, or if the variable is empty (`--no-verify` skips the check and writes the entries for a key you set later); `--write-key` writes the key itself into the files. `--keep-existing` keeps an entry that is already there. Without `--auth`, the entries name the key's variable and nothing is sent over the network. Without `--api-url` the entries point at Mirabase Cloud; `--tools full` gives every tool (`mira.*`), at `/mcp` with a key and `/mcp/full` with sign-in, instead of `/mcp/lean`. The flags are listed in [integrations/mcp](../integrations/mcp/README.md#install-into-the-hosts-on-this-machine).
 
-**Cursor and `--key-env`.** Cursor's Agents Window does not pass on a variable whose name ends in `_KEY`, `_TOKEN` or `_SECRET` ([details](#cursor)). Without `--key-env`, Cursor's entry names `MIRABASE_AUTH` (up to 0.11.8: `MIRABASE_API_KEY`), and the installer prints the line for your shell profile that copies `MIRABASE_API_KEY` to that name. A name you give is kept, with a warning when it has such an ending. So for `AGENT_KEY`, set `AGENT_AUTH` as in the [Cursor section](#cursor) and run the installer for Cursor with that name; its entry then keeps it, also when you run the command for all clients again:
+**Cursor and `--key-env`.** Cursor's Agents Window on macOS and Linux does not pass on a variable whose name ends in `_KEY`, `_TOKEN` or `_SECRET` ([details](#cursor)). Without `--key-env`, Cursor's entry names `MIRABASE_AUTH` (earlier versions: `MIRABASE_API_KEY`), and the installer prints the line for your shell profile that copies `MIRABASE_API_KEY` to that name. A name you give is kept, with a warning when it has such an ending. So for `AGENT_KEY`, set `AGENT_AUTH` as in the [Cursor section](#cursor), open a new shell, and run the installer for Cursor with that name; its entry then keeps it, also when you run the command for all clients again:
 
 ```bash
 npx @mirabase/mcp install --hosts cursor --auth key --api-url "$MIRABASE_API_URL" --key-env AGENT_AUTH --tools full
 ```
 
-If an earlier version wrote your Cursor entry, run the installer again for the same address: it changes only the name, and your other settings in the entry stay. The CLI below does the same.
+If an earlier version wrote your Cursor entry, run the installer again for the same address: it changes only the variable's name, and your other settings in the entry stay. A `mirabase` entry in Cursor's file that does not look like the installer's, such as one that starts a command, is left as it is, and the entry to add by hand is printed. The CLI below does the same.
 
 **Several agents.** Give each agent its own access, so you can see and revoke each one separately. With sign-in, each client signs in on its own and the console lists each connection under "Connected agents" with its Spaces and permissions. With keys, create one key per agent and run the installer once per client, each with its own variable:
 

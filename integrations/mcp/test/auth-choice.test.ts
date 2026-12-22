@@ -400,7 +400,8 @@ describe("the conversation", () => {
     expect(text).toContain("The server accepted the key (laptop-agent; prefix mb_test_se; all Spaces).");
     expect(text).toContain("From the environment variable MIRABASE_AUTH, a copy of MIRABASE_API_KEY (no file holds the key)");
     expect(text).toContain("The configuration names MIRABASE_AUTH, a copy of MIRABASE_API_KEY. Set MIRABASE_API_KEY to this key in the environment");
-    expect(text).toContain('\n    Cursor reads the key from MIRABASE_AUTH. Add this line to your shell profile, below the line that sets MIRABASE_API_KEY:\n      export MIRABASE_AUTH="$MIRABASE_API_KEY"\n    Then quit Cursor');
+    expect(text).toContain('\n    Cursor reads the key from MIRABASE_AUTH. Add this line to your shell profile, ');
+    expect(text).toContain('\n      export MIRABASE_AUTH="$MIRABASE_API_KEY"\n    Then quit Cursor');
     expect(text).toContain("MIRABASE_API_KEY is not set in this shell. Set MIRABASE_API_KEY in the environment");
     expect(text).not.toContain(KEY);
   });
@@ -422,6 +423,16 @@ describe("the conversation", () => {
     expect(readFileSync(file(".cursor", "mcp.json"), "utf8")).toBe(before.replace("MIRABASE_API_KEY", "MIRABASE_AUTH"));
     // Cursor's own step says where the variable goes; the line for the other applications would name another one.
     expect(updated.text()).not.toContain("Start each application from an environment");
+  });
+
+  test("an entry in Cursor's file that does not look like ours: no question about it, and it stays", async () => {
+    const before = '{"mcpServers":{"mirabase":{"command":"node","args":["mine.js"]}}}';
+    seed(file(".cursor", "mcp.json"), before);
+    // Enter: from the variable. Nothing is left to ask.
+    const terminal = scripted([""], [KEY]);
+    expect(await interactiveInstall({ environment, options: { auth: "key", hosts: ["cursor"] }, prompter: terminal.prompter, runner: fakeRunner().runner, fetcher: accepts })).toBe(0);
+    expect(terminal.text()).toContain(`Cursor: manual step  ${file(".cursor", "mcp.json")}\n    This file already has a mirabase entry that does not look like one written here, so it was left as it is.`);
+    expect(readFileSync(file(".cursor", "mcp.json"), "utf8")).toBe(before);
   });
 
   test("Cursor beside another application: each sentence says which variable is whose", async () => {
@@ -661,6 +672,16 @@ describe("the command without a terminal", () => {
     expect(out).toContain("Sign-in method: the entries name MIRABASE_AUTH, a copy of MIRABASE_API_KEY. Choose with --auth oauth");
     expect(json(file(".cursor", "mcp.json")).mcpServers.mirabase.headers.Authorization).toBe("Bearer ${env:MIRABASE_AUTH}");
     expect((await run(["install", "--hosts", "codex", "--yes"])).out).toContain("Sign-in method: the entries name MIRABASE_API_KEY. Choose");
+  });
+
+  test("a name Cursor does not pass on: only for other applications do the last lines say to start them with it", async () => {
+    const env = { AGENT_KEY: KEY, AGENT_AUTH: KEY };
+    const start = (keyEnv: string) => `Start each application from an environment where ${keyEnv} is set`;
+    const alone = await run(["install", "--hosts", "cursor", "--key-env", "AGENT_KEY", "--yes"], env);
+    expect(alone.out).toContain("run this again with --hosts cursor --key-env AGENT_AUTH.");
+    expect(alone.out).not.toContain("Start each application from");
+    expect((await run(["install", "--hosts", "cursor", "--key-env", "AGENT_AUTH", "--yes"], env)).out).toContain(start("AGENT_AUTH"));
+    expect((await run(["install", "--hosts", "codex,cursor", "--key-env", "AGENT_KEY", "--yes"], env)).out).toContain(start("AGENT_KEY"));
   });
 
   test("--auth oauth --hosts a,b writes the address alone", async () => {

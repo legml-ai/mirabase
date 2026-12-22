@@ -475,6 +475,9 @@ func claudeCodeUserStep(r resolved) Step {
 // cursorHidden are the endings of the variable names that Cursor does not pass on, in any case.
 var cursorHidden = regexp.MustCompile(`(?i)_(?:TOKEN|KEY|SECRET)$`)
 
+// CursorHides reports whether Cursor does not pass this variable on. Its step's note then says what to do next.
+func CursorHides(variable string) bool { return cursorHidden.MatchString(variable) }
+
 // cursorCopy is the name for a copy of this variable that Cursor passes on.
 func cursorCopy(variable string) string {
 	if variable == DefaultKeyEnv {
@@ -493,27 +496,35 @@ func cursorKeyNote(from, named string) string {
 	}
 	hidden := fmt.Sprintf("Cursor's Agents Window on macOS and Linux does not pass %s to MCP servers, because the name ends in %s: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/7", from, ending)
 	copied := cursorCopy(from)
-	add := "this line to your shell profile, below the line that sets " + from
+	add := fmt.Sprintf("this line to your shell profile, below the line that sets %s (on Windows, set %s as a user variable with the same value)", from, copied)
 	line := fmt.Sprintf(`  export %s="$%s"`, copied, from)
 	if named == from {
 		return fmt.Sprintf("%s\nUntil then, add %s:\n%s\nThen open a new shell and run this again with --key-env %s.", hidden, add, line, copied)
 	}
-	return fmt.Sprintf("Cursor reads the key from %s. Add %s:\n%s\nThen quit Cursor and open it again. Opened from the Dock, it does not see a variable that is set only in this shell. On Windows, set %s as a user variable.\n%s", copied, add, line, copied, hidden)
+	return fmt.Sprintf("Cursor reads the key from %s. Add %s:\n%s\nThen quit Cursor and open it again. Opened from the Dock or a menu, it does not see a variable that is set only in this shell.\n%s", copied, add, line, hidden)
 }
 
 // cursorVariable is an Authorization value that holds a variable and nothing else.
 var cursorVariable = regexp.MustCompile(`^Bearer \$\{env:(\w+)\}$`)
 
+// builtAddress is how every address built here, or by the installer, ends.
+var builtAddress = regexp.MustCompile(`/mcp(?:/(?:lean|full))?/?$`)
+
+const notOurs = "This file already has a mirabase entry that does not look like one written here, so it was left as it is. Replace it with the entry below, or add the entry below under another name."
+
 // cursorStep writes Cursor's entry into file. When the one that is there is for the same address and names a variable,
 // only that name changes and the person's settings in it stay: earlier versions named MIRABASE_API_KEY, which Cursor does
-// not pass on. about is what else there is to say about file.
+// not pass on. An entry that does not look like one written here, such as one that starts a command, may be somebody
+// else's and stays as it is. about is what else there is to say about file.
 func cursorStep(file string, r resolved, o Options, about string) (Step, error) {
 	text, _, err := read(file)
 	if err != nil {
 		return Step{}, fmt.Errorf("%s: %w", file, err)
 	}
 	root, _ := parseObject([]byte(text))
-	current := root.child("mcpServers").child(serverName)
+	servers := root.child("mcpServers")
+	_, there := servers.get(serverName)
+	current := servers.child(serverName)
 	sent := current.child("headers")
 	named := ""
 	if m := cursorVariable.FindStringSubmatch(sent.text("Authorization")); m != nil {
@@ -525,22 +536,26 @@ func cursorStep(file string, r resolved, o Options, about string) (Step, error) 
 		r.keyEnv = copied
 	}
 	shown := cursorServer(r)
+	address := current.text("url")
 	entry, change := shown, ""
-	if named != "" && current.text("url") == r.url {
+	if named != "" && address == r.url {
 		sent.set("Authorization", encode(r.envHeaders().Authorization))
 		current.set("headers", sent.raw())
 		entry = current.raw()
 		if named != r.keyEnv {
 			change = fmt.Sprintf("names %s in place of %s", r.keyEnv, named)
 		}
-	} else if current != nil {
+	} else if there {
 		change = "replaces the current entry"
 	}
-	step, err := jsonStep("cursor", file, "mcpServers", entry, o, about)
-	if err != nil {
+	var step Step
+	if there && address != r.url && !builtAddress.MatchString(address) {
+		step = Step{Host: "cursor", Status: Manual, File: file, Target: linkTarget(file), Note: notOurs}
+	} else if step, err = jsonStep("cursor", file, "mcpServers", entry, o, about); err != nil {
 		return Step{}, err
+	} else {
+		step.Change = change
 	}
-	step.Change = change
 	if step.Status == Manual {
 		step.Snippet = jsonSnippet("mcpServers", shown)
 	}

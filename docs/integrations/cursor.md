@@ -62,7 +62,7 @@ On the Customize page, MCPs shows `mirabase` with its number of tools; "Needs Au
 
 ## Common mistakes
 
-- **A variable set in one terminal only.** On macOS and Linux, Cursor reads what your shell profile exports, also when you open it from the Dock or a menu: for that, add the lines `. ~/.config/mirabase/agent-cursor.env` and `export AGENT_AUTH="$AGENT_KEY"` to the profile. A variable that you set in one terminal reaches Cursor only when you start it there. Without the variable, the server answers `401`. On Windows, set `AGENT_AUTH` as a user variable.
+- **A variable set in one terminal only.** On macOS and Linux, Cursor reads what your shell profile exports, also when you open it from the Dock or a menu: for that, add the lines `. ~/.config/mirabase/agent-cursor.env` and `export AGENT_AUTH="$AGENT_KEY"` to the profile. A variable that you set in one terminal reaches Cursor only when you start it there. Without the variable, the server answers `401`. On Windows, set a user variable named `AGENT_AUTH` to the agent's key.
 - **An entry with `${env:AGENT_KEY}`.** This page used to show one. Change the name to `AGENT_AUTH`, as above.
 - **Overwriting the file.** `mcp.json` holds all your servers. Merge the entry.
 - **Expecting automatic saving.** Cursor runs no Mirabase hooks. It saves when you ask, or when your project rules tell it to.

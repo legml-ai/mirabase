@@ -132,7 +132,7 @@ func TestConnectVSCodeNamesTheMissingVariable(t *testing.T) {
 func TestConnectCursorSaysWhatToExport(t *testing.T) {
 	e := connectEnv(t)
 	e.Getenv = func(name string) string {
-		return map[string]string{"MIRABASE_API_KEY": "test-key", "AGENT_AUTH": "test-key"}[name]
+		return map[string]string{"MIRABASE_API_KEY": "test-key", "AGENT_KEY": "test-key", "AGENT_AUTH": "test-key"}[name]
 	}
 	file := filepath.Join(e.Home, ".cursor", "mcp.json")
 	os.MkdirAll(filepath.Dir(file), 0o755)
@@ -153,11 +153,17 @@ func TestConnectCursorSaysWhatToExport(t *testing.T) {
 		"  Cursor: will update (names MIRABASE_AUTH in place of MIRABASE_API_KEY)  " + file + "\n    Cursor reads the key from MIRABASE_AUTH. ",
 		"\n      export MIRABASE_AUTH=\"$MIRABASE_API_KEY\"\n    Then quit Cursor and open it again. ",
 		"  Cursor: updated  " + file + "\n",
-		"\nQuit Cursor and open it again, so it reads the new configuration.\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("no %q in:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "from a shell where") {
+		t.Fatalf("output:\n%s", out)
+	}
+	// A name that Cursor does not pass on: starting Cursor with it does not help, so the note has the last word.
+	if out = run("AGENT_KEY"); !strings.HasSuffix(out, "\n    Then open a new shell and run this again with --key-env AGENT_AUTH.\n") {
+		t.Fatalf("output:\n%s", out)
 	}
 	// A name that Cursor passes on needs no copy.
 	if out = run("AGENT_AUTH"); strings.Contains(out, "export ") || !strings.Contains(out, "Restart Cursor, from a shell where AGENT_AUTH is set") {

@@ -14,7 +14,8 @@
  *   to `<file>.mirabase-backup`. A file this code cannot read as plain JSON (comments, a syntax error) is left alone
  *   and the snippet to add by hand is reported instead. An entry of that name that is already there is replaced, or
  *   kept with `existing: "keep"`; `existing` on a step says there was one. For VS Code the entry has moved to another
- *   file, so the one an earlier version wrote is taken out of the old file. In Cursor's, only the variable's name changes.
+ *   file, so the one an earlier version wrote is taken out of the old file. In Cursor's, only the variable's name changes,
+ *   and an entry there that does not look like one written here is left alone.
  * - Running it again changes nothing.
  */
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -357,6 +358,8 @@ function extra({ note, next, existing, change, holdsKey, login }: Extra = {}): P
 }
 
 const KEPT = "An entry with this name is already there; it was kept as it is.";
+const notOurs = (name: string) =>
+  `This file already has a ${name} entry that does not look like one written here, so it was left as it is. Replace it with the entry below, or add the entry below under another name.`;
 
 function apply(host: Host, file: string, next: string | undefined, snippet: string, options: InstallOptions, more: Extra = {}): InstallStep {
   const before = read(file);
@@ -633,10 +636,10 @@ export function cursorKeyNote({ keyEnv }: McpLinkOptions, named = keyEnv ?? CURS
   const hidden = cursorHides(from);
   if (hidden === undefined) return undefined;
   const copy = cursorCopy(from);
-  const add = `this line to your shell profile, below the line that sets ${from}`;
+  const add = `this line to your shell profile, below the line that sets ${from} (on Windows, set ${copy} as a user variable with the same value)`;
   const line = `  export ${copy}="$${from}"`;
   if (named === from) return `${hidden}\nUntil then, add ${add}:\n${line}\nThen open a new shell and run this again with --hosts cursor --key-env ${copy}.`;
-  return `Cursor reads the key from ${copy}. Add ${add}:\n${line}\nThen quit Cursor and open it again. Opened from the Dock, it does not see a variable that is set only in this shell. On Windows, set ${copy} as a user variable.\n${hidden}`;
+  return `Cursor reads the key from ${copy}. Add ${add}:\n${line}\nThen quit Cursor and open it again. Opened from the Dock or a menu, it does not see a variable that is set only in this shell.\n${hidden}`;
 }
 
 /** The variable that an entry of Cursor's names, when that is all its `Authorization` header holds. */
@@ -646,9 +649,16 @@ function cursorVariable(entry: unknown): string | undefined {
   return typeof value === "string" ? /^Bearer \$\{env:(\w+)\}$/u.exec(value)?.[1] : undefined;
 }
 
+/** Whether an entry looks like one written here: `url` is this address, or ends as every address built here does. */
+function looksOurs(entry: unknown, address: string): boolean {
+  const url = isObject(entry) ? entry.url : undefined;
+  return typeof url === "string" && (url === address || /\/mcp(?:\/(?:lean|full))?\/?$/u.test(url));
+}
+
 /**
  * Cursor's entry. When the one that is there is for the same address and names a variable, only that name changes and
- * the person's settings in it stay: earlier versions named `MIRABASE_API_KEY`, which Cursor does not pass on.
+ * the person's settings in it stay: earlier versions named `MIRABASE_API_KEY`, which Cursor does not pass on. An entry
+ * that does not look like one written here, such as one that starts a command, may be somebody else's and stays as it is.
  */
 function cursorStep(file: string, options: InstallOptions, about?: string): InstallStep {
   const name = options.name ?? "mirabase";
@@ -662,12 +672,16 @@ function cursorStep(file: string, options: InstallOptions, about?: string): Inst
   const shown = cursorServer({ ...options, keyEnv });
   const same = named !== undefined && !oauth && options.key === undefined && isObject(current) && current.url === shown.url;
   const entry = same ? { ...current, headers: { ...(current.headers as Json), ...shown.headers } } : withKey(shown, options);
-  const step = jsonStep("cursor", file, "mcpServers", entry, options, {
-    shown,
-    note: about,
-    ...(same && named !== keyEnv ? { change: `names ${keyEnv} in place of ${named}` } : {}),
-    ...(oauth ? { next: SIGN_IN.cursor(name) } : {}),
-  });
+  const theirs = current !== undefined && options.existing !== "keep" && !looksOurs(current, shown.url);
+  const next = oauth ? { next: SIGN_IN.cursor(name) } : {};
+  const step: InstallStep = theirs
+    ? { host: "cursor", status: "manual", file, snippet: JSON.stringify({ mcpServers: { [name]: shown } }, null, 2), note: notOurs(name), ...next }
+    : jsonStep("cursor", file, "mcpServers", entry, options, {
+        shown,
+        note: about,
+        ...(same && named !== keyEnv ? { change: `names ${keyEnv} in place of ${named}` } : {}),
+        ...next,
+      });
   // The snippet for a file that is left alone names the variable, also when the key itself was to be written.
   const reads = !oauth && (options.key === undefined || step.status === "manual");
   const hint = step.status === "skipped" ? named && cursorHides(named) : reads ? cursorKeyNote(options, keyEnv) : undefined;

@@ -29,8 +29,8 @@ adds an item to $DSH_HOME/cordis.patch.yml (default ~/.dsh), which every dsh pro
 Claude Code's own command, claude mcp add, for you to run (that command keeps the key in ~/.claude.json, so it is never
 run from here); with --project it writes .mcp.json, which holds no key.
 
-Cursor's Agents Window does not pass on a name that ends in _KEY, _TOKEN or _SECRET: without --key-env, Cursor's entry
-names ` + connect.CursorKeyEnv + `, and this command prints the line that sets it.
+Cursor's Agents Window on macOS and Linux does not pass on a name that ends in _KEY, _TOKEN or _SECRET: without
+--key-env, Cursor's entry names ` + connect.CursorKeyEnv + `, and this command prints the line that sets it.
 
 It shows the plan and asks before changing anything. Without a terminal nothing changes unless --yes is given.
 Running it again changes nothing. Examples:
@@ -133,8 +133,10 @@ func runConnect(e connect.Env, o connect.Options, yes bool, tio connectIO) (int,
 		fmt.Fprintf(tio.out, "\nRestart %s so it reads the new configuration.\n", name)
 	case e.Getenv(keyEnv) == "":
 		fmt.Fprintf(tio.out, "\n%s is not set in this shell. Set %s in the environment %s starts in, then restart %s.\n", keyEnv, keyEnv, name, name)
-	case o.Host == "vscode", o.Host == "cursor" && o.KeyEnv == "":
-		// The note above says where it takes the variable from: not from the shell it is opened from.
+	case o.Host == "cursor" && connect.CursorHides(keyEnv):
+		// The note above says what to set and what to do next.
+	case o.Host == "vscode":
+		// It takes the variable from the login shell, as the note above says, not from the shell it is opened from.
 		fmt.Fprintf(tio.out, "\nQuit %s and open it again, so it reads the new configuration.\n", name)
 	default:
 		fmt.Fprintf(tio.out, "\nRestart %s, from a shell where %s is set, so it reads the new configuration.\n", name, keyEnv)

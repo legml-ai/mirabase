@@ -10,6 +10,7 @@ import { checkKey, describeKey, type Fetch, isCloud, offersSignIn } from "./auth
 import { apiBase, type Auth, connectorSteps, HOSTS, type Host, type McpLinkOptions } from "./index.js";
 import {
   CONSENT_NOTE,
+  cursorKeyNote,
   detectHosts,
   findHost,
   hostName,
@@ -95,8 +96,8 @@ export function closingLines(steps: readonly InstallStep[], closing: Closing): s
   const keyEnv = options.keyEnv ?? "MIRABASE_API_KEY";
   // Claude Desktop reads no variable: its own step says what to do with the key.
   const readers = steps.filter((step) => step.status !== "skipped" && step.host !== "claude-desktop" && step.holdsKey !== true && closing.stored?.has(step.host) !== true);
-  // By default Cursor reads a copy of the variable: its own step says where to set that.
-  const readsVariable = readers.some((step) => step.host !== "cursor" || options.keyEnv !== undefined);
+  // When Cursor does not pass the variable on, its own step says what to set and what to do next.
+  const readsVariable = readers.some((step) => step.host !== "cursor" || cursorKeyNote(options) === undefined);
   if (options.key !== undefined) {
     lines.push("", "Restart each application so it reads the new configuration.");
   } else if (readers.length > 0 && !closing.keyInEnvironment) {

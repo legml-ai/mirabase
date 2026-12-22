@@ -180,9 +180,9 @@ func cursorHides(name string) string {
 }
 
 var cursorNote = strings.Join([]string{
-	"Cursor reads the key from MIRABASE_AUTH. Add this line to your shell profile, below the line that sets MIRABASE_API_KEY:",
+	"Cursor reads the key from MIRABASE_AUTH. Add this line to your shell profile, below the line that sets MIRABASE_API_KEY (on Windows, set MIRABASE_AUTH as a user variable with the same value):",
 	`  export MIRABASE_AUTH="$MIRABASE_API_KEY"`,
-	"Then quit Cursor and open it again. Opened from the Dock, it does not see a variable that is set only in this shell. On Windows, set MIRABASE_AUTH as a user variable.",
+	"Then quit Cursor and open it again. Opened from the Dock or a menu, it does not see a variable that is set only in this shell.",
 	cursorHides("MIRABASE_API_KEY"),
 }, "\n")
 
@@ -241,7 +241,7 @@ func TestCursorKeepsANameThePersonChose(t *testing.T) {
 	r := setup(t)
 	file := filepath.Join(r.env.Home, ".cursor", "mcp.json")
 	warning := func(name, copied string) string {
-		return fmt.Sprintf("%s\nUntil then, add this line to your shell profile, below the line that sets %s:\n  export %s=\"$%s\"\nThen open a new shell and run this again with --key-env %s.", cursorHides(name), name, copied, name, copied)
+		return fmt.Sprintf("%s\nUntil then, add this line to your shell profile, below the line that sets %s (on Windows, set %s as a user variable with the same value):\n  export %s=\"$%s\"\nThen open a new shell and run this again with --key-env %s.", cursorHides(name), name, copied, copied, name, copied)
 	}
 	copied := strings.NewReplacer("MIRABASE_API_KEY", "AGENT_KEY", "MIRABASE_AUTH", "AGENT_AUTH").Replace(cursorNote)
 	for i, run := range []struct {
@@ -264,6 +264,36 @@ func TestCursorKeepsANameThePersonChose(t *testing.T) {
 		entry := fmt.Sprintf(`{"mcpServers": {"mirabase": {"url": "https://api.mirabase.io%s", "headers": {"Authorization": "Bearer ${env:%s}"}}}}`, run.path, run.names)
 		if got := readFile(t, file); !reflect.DeepEqual(parsed(t, got), parsed(t, entry)) {
 			t.Fatalf("run %d:\n%s", i, got)
+		}
+	}
+}
+
+// An entry of the same name that does not look like ours stays as it is; one for another Mirabase address is replaced.
+func TestCursorLeavesSomebodyElsesEntry(t *testing.T) {
+	r := setup(t)
+	file := filepath.Join(r.env.Home, ".cursor", "mcp.json")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	const theirs = "This file already has a mirabase entry that does not look like one written here, so it was left as it is. Replace it with the entry below, or add the entry below under another name."
+	for _, other := range []string{
+		`{"command": "node", "args": ["server.js"], "env": {"KEY": "a"}}`,
+		`{"url": "https://mcp.example/mirabase", "headers": {"Authorization": "Bearer ${env:MIRABASE_API_KEY}"}}`,
+		`"off"`,
+	} {
+		before := `{"mcpServers": {"mirabase": ` + other + `}}`
+		os.WriteFile(file, []byte(before), 0o600)
+		s := r.one(Options{Host: "cursor"})
+		if s.Status != Manual || s.Change != "" || s.Note != theirs+"\n"+cursorNote || !strings.Contains(s.Snippet, "${env:MIRABASE_AUTH}") || readFile(t, file) != before {
+			t.Fatalf("%s: %+v\n%s", other, s, readFile(t, file))
+		}
+		if _, err := os.Stat(file + ".mirabase-backup"); err == nil {
+			t.Fatal("a file that did not change was backed up")
+		}
+	}
+	// From Mirabase Cloud to a server of one's own, and back.
+	for _, url := range []string{"https://api.mirabase.io/mcp", "http://127.0.0.1:4010/mcp/lean", "https://api.mirabase.io/mcp/full"} {
+		os.WriteFile(file, []byte(`{"mcpServers": {"mirabase": {"url": "`+url+`"}}}`), 0o600)
+		if s := r.one(Options{Host: "cursor"}); s.Status != Written || s.Change != "replaces the current entry" || strings.Count(readFile(t, file), `"url": "https://api.mirabase.io/mcp/lean"`) != 1 {
+			t.Fatalf("%s: %+v", url, s)
 		}
 	}
 }

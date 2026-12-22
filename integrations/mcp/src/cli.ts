@@ -48,9 +48,9 @@ it uses the flags:
   --url <url>       The MCP URL to use instead of the one built from --api-url and --tools.
   --name <name>     The MCP server name in the configurations (default mirabase).
   --key-env <VAR>   The environment variable that holds the key (default MIRABASE_API_KEY). In a terminal, it also makes
-                    an API key the default answer to how the applications sign in. Cursor's Agents Window does not pass
-                    on a name that ends in _KEY, _TOKEN or _SECRET: without --key-env, Cursor's entry names
-                    MIRABASE_AUTH, and the installer prints the line that sets it.
+                    an API key the default answer to how the applications sign in. Cursor's Agents Window on macOS and
+                    Linux does not pass on a name that ends in _KEY, _TOKEN or _SECRET: without --key-env, Cursor's
+                    entry names MIRABASE_AUTH, and the installer prints the line that sets it.
   --write-configs <dir>  The earlier form of write-configs <dir>.
   --version         Print the version.
 Without --auth, the entries name the key's variable and nothing is sent over the network.

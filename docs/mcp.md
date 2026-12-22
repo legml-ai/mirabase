@@ -453,12 +453,24 @@ connection: it lists the Mirabase tools when the server is connected. Gemini CLI
 [Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud) and the
 [Gemini CLI guide](../integrations/mcp/hosts/gemini-cli/).
 
-Free, Google AI Pro and Google AI Ultra accounts moved from Gemini CLI to Antigravity CLI in June 2026
-([Google's note](https://github.com/google-gemini/gemini-cli#readme)). Antigravity CLI reads
-`~/.gemini/config/mcp_config.json`, with the address in `serverUrl` ([its documentation](https://antigravity.google/docs/mcp);
-we have not tried it yet). For Mirabase Cloud, merge
-`{ "mcpServers": { "mirabase": { "serverUrl": "https://api.mirabase.io/mcp" } } }` into that file, run `/mcp`, select
-`mirabase` and choose Authenticate.
+Free, Google AI Pro and Google AI Ultra accounts moved from Gemini CLI to Antigravity CLI (`agy`) on 18 June 2026
+([Google's note](https://github.com/google-gemini/gemini-cli#readme)). We tried both `agy mcp add` commands below with
+version 1.6.2, but not the sign-in.
+
+- **Mirabase Cloud.** Run `agy mcp add mirabase https://api.mirabase.io/mcp`, start `agy`, run `/mcp`, select `mirabase`,
+  choose Authenticate, and paste the code from the browser
+  ([Google's documentation](https://antigravity.google/docs/mcp)).
+- **A self-hosted engine.** In a shell where `AGENT_KEY` is exported, run:
+
+  ```bash
+  agy mcp add --header "Authorization: Bearer $AGENT_KEY" mirabase http://127.0.0.1:4010/mcp
+  chmod 600 ~/.gemini/config/mcp_config.json
+  ```
+
+  Your shell fills in the key, and the first command writes it into `~/.gemini/config/mcp_config.json` in plain text;
+  the second makes that file readable only by you. Antigravity CLI does not fill in a variable in `headers`: it sends
+  `$AGENT_KEY`, `${AGENT_KEY}` and `${env:AGENT_KEY}` as they are written. It also reads `.agents/mcp_config.json` in a
+  repository: never put the key into that file.
 
 ### goose
 

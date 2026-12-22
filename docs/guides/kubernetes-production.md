@@ -51,8 +51,8 @@ Read every required and common one once.
 
 - **Backups.** The database's point-in-time recovery and the bucket's versioning are the backup; keep both for the
   same number of days. Before every upgrade, also take a dump: `./scripts/self-host-k8s.sh backup -n mirabase`
-  ([Operations](../operations.md#back-up)). Keep the Secrets in your secret store; the object-store key and the
-  account-memory key must never change.
+  ([Operations](../operations.md#back-up)). It needs a [database role for backups](../self-hosting.md#database-roles).
+  Keep the Secrets in your secret store; the object-store key and the account-memory key must never change.
 - **Restore** a dump with `./scripts/self-host-k8s.sh restore DIR --yes`; it stops the engine, keeps a backup of what
   it replaces, restores in one transaction and rebuilds the vector index. Practise it in a second namespace.
 - **The vector index** is derived data: when it is lost or behind, rebuild it instead of restoring it

@@ -326,6 +326,20 @@ Template for each release. Keep the headings in this order and leave out the emp
   first"). It was the agent's own line, "I'll look it up first".
 - Console, on a phone: a memory cited by its own text and a long suggested question wrap instead of making the page wider
   than the screen, and the next step of an empty page is under its text, which had half a line beside it.
+- Self-hosting on Kubernetes: `scripts/self-host-k8s.sh` could not back up a database set up as the guide says, because
+  `pg_dump` refuses tables with row-level security to their owner. It now dumps with a role of its own, which you create
+  once and name as `MIRABASE_BACKUP_DATABASE_URL` in the migration Secret (docs/self-hosting.md, "Database roles"), and
+  checks that role before it stops the engine.
+- Self-hosting on Kubernetes: `self-host-k8s.sh restore` could leave out tables without saying so, because the end of its
+  list of objects was lost on the way into the pod; gave the engine more privileges on the restored tables than the
+  migrations do, after which it refused to start; and failed on a storage volume whose root directory belongs to another
+  user. A restore made with an earlier version may be incomplete: check it against its backup. CI now takes a backup and
+  restores it on a cluster.
+- `self-host-k8s.sh backup` and `restore`: for `sslmode=verify-full` the helper pod trusts the certificate authorities
+  the engine trusts, the one in `NODE_EXTRA_CA_CERTS` included. Its default image is now `postgres:17-alpine`. The
+  first-tenant command in the chart's install notes mounts `extraVolumes`, for the same reason.
+- Alert rules: `MirabaseNoWorkers` also fires when the last process that reports the number of workers is gone, and the
+  rules on counters also fire for the first event after a start, when the counter did not exist before.
 
 ### Security
 

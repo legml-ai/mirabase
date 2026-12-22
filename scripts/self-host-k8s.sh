@@ -12,7 +12,7 @@
 # reindex: --tenant ID (repeatable) instead of every tenant.
 #
 # The database is dumped and restored from a short-lived pod in the namespace (image MIRABASE_OPS_PG_IMAGE, default
-# postgres:17; pin it by digest) that reads the release's migration Secret: the owner connection string never appears
+# postgres:17-alpine; pin it by digest) that reads the release's migration Secret: its connection strings never appear
 # on a command line or in this script's output. The object store and the vector index are not copied: version or
 # snapshot the bucket (the backup records its time), and rebuild the index with `reindex`. docs/operations.md explains
 # each step.
@@ -28,7 +28,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 RELEASE=${MIRABASE_RELEASE:-mirabase}
 NAMESPACE=${MIRABASE_NAMESPACE:-}
 CONTEXT=""
-PG_IMAGE=${MIRABASE_OPS_PG_IMAGE:-postgres:17}
+PG_IMAGE=${MIRABASE_OPS_PG_IMAGE:-postgres:17-alpine}
 ONLINE=no YES=no REINDEX=yes PUT_SECRETS=no FAILED=0
 COMMAND=${1:-}
 [ $# -eq 0 ] || shift
@@ -61,6 +61,7 @@ FULL=${FULL%-}
 API="$FULL-api"
 WORKER="$FULL-worker"
 SELECTOR="app.kubernetes.io/instance=$RELEASE"
+BACKUP_ROLE='backup and restore need the connection string of a role that bypasses row-level security (docs/self-hosting.md, "Database roles")'
 
 need_tools() {
   command -v kubectl >/dev/null 2>&1 || die "kubectl is not installed"
@@ -137,7 +138,11 @@ doctor() {
     grep -qx MIRABASE_JOB_NOTIFY_DATABASE_URL <<<"$keys" || warn "$secret has no MIRABASE_JOB_NOTIFY_DATABASE_URL: workers poll for jobs"
   fi
   secret=$(migration_secret)
-  if [ -n "$secret" ] && grep -qx MIRABASE_MIGRATION_DATABASE_URL <<<"$(secret_keys "$secret")"; then ok "$secret has MIRABASE_MIGRATION_DATABASE_URL (backup and restore use it)"
+  keys=$(secret_keys "$secret")
+  if grep -qx MIRABASE_MIGRATION_DATABASE_URL <<<"$keys"; then
+    ok "$secret has MIRABASE_MIGRATION_DATABASE_URL (restore uses it)"
+    if grep -qx MIRABASE_BACKUP_DATABASE_URL <<<"$keys"; then ok "$secret has MIRABASE_BACKUP_DATABASE_URL (backup uses it)"
+    else warn "$secret has no MIRABASE_BACKUP_DATABASE_URL: $BACKUP_ROLE"; fi
   else warn "no migration Secret found ($FULL-migration, or set MIRABASE_MIGRATION_SECRET): backup and restore need it"; fi
 
   echo "API"
@@ -154,21 +159,36 @@ doctor() {
 
 # ---- the helper pod ---------------------------------------------------------------------------------------------------
 
-HELPER=""
+HELPER="" HELPERS=0
+# helper_start <migration Secret> <volume claim or "">: a pod with the PostgreSQL tools, and the claim at /data.
 helper_start() {
-  local secret=$1 claim=$2 volumes="" mounts=""
-  HELPER="$FULL-ops-$(date -u +%H%M%S)"
+  local secret=$1 claim=$2 volumes="" mounts="" env="" trust="" ca name path
+  HELPERS=$((HELPERS + 1))
+  HELPER="$FULL-ops-$(date -u +%H%M%S)-$HELPERS"
   if [ -n "$claim" ]; then
-    volumes=', "volumes": [{"name": "storage", "persistentVolumeClaim": {"claimName": "'"$claim"'"}}]'
-    mounts=', "volumeMounts": [{"name": "storage", "mountPath": "/data"}]'
+    volumes='{"name": "storage", "persistentVolumeClaim": {"claimName": "'"$claim"'"}}'
+    mounts='{"name": "storage", "mountPath": "/data"}'
+  fi
+  # For a URL that asks to verify the server's certificate, the pod trusts what the engine trusts: the public authorities
+  # and the file in NODE_EXTRA_CA_CERTS, from the volume that holds it (values.yaml, `extraVolumes`). For other URLs
+  # PGSSLROOTCERT stays unset: with it, libpq verifies for `sslmode=require` too.
+  if grep -q 'sslmode=verify-' <<<"$(secret_value "$secret" MIRABASE_MIGRATION_DATABASE_URL) $(secret_value "$secret" MIRABASE_BACKUP_DATABASE_URL)"; then
+    ca=$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="NODE_EXTRA_CA_CERTS")].value}')
+    while read -r name path; do
+      [[ $name != storage && $ca = "$path"* ]] || continue
+      volumes+="${volumes:+, }$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.volumes[?(@.name=="'"$name"'")]}')"
+      mounts+="${mounts:+, }$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].volumeMounts[?(@.mountPath=="'"$path"'")]}')"
+    done < <(kc get deployment "$API" -o 'jsonpath={range .spec.template.spec.containers[0].volumeMounts[*]}{.name} {.mountPath}{"\n"}{end}')
+    env=' "env": [{"name": "PGSSLROOTCERT", "value": "/tmp/ca.pem"}],'
+    trust="cat /etc/ssl/cert.pem $ca > /tmp/ca.pem; "
   fi
   # One line, so that the pod spec reads as one argument in logs. The pod runs as a non-root user with no service account
   # token and every capability dropped; it reads the migration Secret as environment variables and does nothing else.
   local spec='{"apiVersion": "v1", "spec": {"enableServiceLinks": false, "automountServiceAccountToken": false,'
   spec+=' "securityContext": {"runAsNonRoot": true, "runAsUser": 1000, "runAsGroup": 1000, "fsGroup": 1000, "seccompProfile": {"type": "RuntimeDefault"}},'
-  spec+=' "containers": [{"name": "ops", "image": "'"$PG_IMAGE"'", "command": ["sleep", "7200"],'
+  spec+=' "containers": [{"name": "ops", "image": "'"$PG_IMAGE"'", "command": ["sh", "-c", "'"$trust"'exec sleep 7200"],'
   spec+=' "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}},'
-  spec+=' "envFrom": [{"secretRef": {"name": "'"$secret"'"}}]'"$mounts"'}]'"$volumes"'}}'
+  spec+="$env"' "envFrom": [{"secretRef": {"name": "'"$secret"'"}}], "volumeMounts": ['"$mounts"']}], "volumes": ['"$volumes"']}}'
   kc run "$HELPER" --restart=Never --image="$PG_IMAGE" --labels="app.kubernetes.io/instance=$RELEASE-ops" --overrides="$spec" >/dev/null
   kc wait --for=condition=Ready "pod/$HELPER" --timeout=5m >/dev/null || die "the helper pod $HELPER did not start: kubectl describe pod $HELPER --namespace $NAMESPACE"
 }
@@ -211,18 +231,31 @@ trap cleanup EXIT
 
 # ---- backup -----------------------------------------------------------------------------------------------------------
 
+# check_backup_role: before the engine stops. Row-level security is on for every table with tenant data, for the tables'
+# owner too, and pg_dump refuses to dump a table that hides rows from its role.
+check_backup_role() {
+  local secret bypasses
+  secret=$(migration_secret)
+  [ -n "$secret" ] || die "no migration Secret: name it with MIRABASE_MIGRATION_SECRET=<name> (it must hold MIRABASE_MIGRATION_DATABASE_URL)"
+  helper_start "$secret" ""
+  # shellcheck disable=SC2016  # expanded in the pod, from its Secret
+  bypasses=$(kc exec "$HELPER" -- sh -c 'psql --no-psqlrc --no-password --tuples-only --no-align --dbname="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}" --command="SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user"') \
+    || die "could not connect to the main database (above); nothing was stopped or changed"
+  helper_stop
+  [ "$bypasses" = t ] || die "$BACKUP_ROLE: add it to the Secret $secret as MIRABASE_BACKUP_DATABASE_URL. Nothing was stopped or changed"
+}
+
 # save_backup <dir>: what `backup` writes, with the engine already stopped or not.
 save_backup() {
   local dest=$1 secret claim name key
   secret=$(migration_secret)
-  [ -n "$secret" ] || die "no migration Secret: name it with MIRABASE_MIGRATION_SECRET=<name> (it must hold MIRABASE_MIGRATION_DATABASE_URL)"
   claim=$(storage_claim)
   mkdir -p "$dest/secrets"
   chmod 700 "$dest" "$dest/secrets"
   helper_start "$secret" "$claim"
   say "dumping the main database"
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
-  kc exec "$HELPER" -- sh -c 'pg_dump --format=custom --no-password --dbname="$MIRABASE_MIGRATION_DATABASE_URL"' > "$dest/database.dump" \
+  kc exec "$HELPER" -- sh -c 'pg_dump --format=custom --no-password --dbname="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}"' > "$dest/database.dump" \
     || die "pg_dump failed (above); nothing was changed"
   [ -s "$dest/database.dump" ] || die "the database dump is empty"
   if [ -n "$claim" ]; then
@@ -255,6 +288,7 @@ save_backup() {
 backup() {
   local dest
   need_tools
+  check_backup_role
   dest="$ROOT/backup/$RELEASE-k8s-$(date -u +%Y%m%dT%H%M%SZ)"
   mkdir -p "$ROOT/backup"
   chmod 700 "$ROOT/backup"
@@ -302,7 +336,7 @@ check_data_keys() {
 }
 
 restore() {
-  local src=${ARGS[0]:-} claim image list before archive=""
+  local src=${ARGS[0]:-} claim image before archive=""
   [ -n "$src" ] || die "usage: scripts/self-host-k8s.sh restore <backup directory> --yes"
   [ -f "$src/COMPLETE" ] && [ -s "$src/database.dump" ] || die "$src is not a complete backup (no COMPLETE file or no database.dump)"
   [ "$YES" = yes ] || die "restore replaces the main database$([ -f "$src/storage.tgz" ] && echo " and the storage volume") of $RELEASE in ${NAMESPACE:-the current namespace}; add --yes to go on"
@@ -320,6 +354,7 @@ restore() {
   if [ -n "$image" ] && [ "$image" != "$(sed -n 's/^image=//p' "$src/backup.env")" ]; then
     say "the release runs $image; the backup was taken with $(sed -n 's/^image=//p' "$src/backup.env"): restore into the same version, then upgrade as usual"
   fi
+  check_backup_role
   stop_engine
   # Before anything is replaced, the Secrets included: with --secrets, this is the only copy of the current ones.
   before="$ROOT/backup/$RELEASE-k8s-before-restore-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -332,9 +367,21 @@ restore() {
   fi
   helper_start "$(migration_secret)" "$claim"
   say "restoring the main database"
-  list=$(kc exec -i "$HELPER" -- pg_restore --list < "$src/database.dump") || die "pg_restore cannot read the dump (above)"
-  { printf '%s\n' "$list" | grep -Ev "$ADMIN_ENTRIES" || true; } | kc exec -i "$HELPER" -- sh -c 'cat > /tmp/restore.list' \
-    || die "could not hand the restore list to the helper pod (above)"
+  # Written in the pod: pg_restore silently leaves out what is not in the list, so it must not travel. (A command that
+  # reads its input into a file and writes nothing can lose the end of it: `kubectl exec -i pod -- sh -c 'cat > file'`.)
+  # shellcheck disable=SC2016  # expanded in the pod
+  kc exec -i "$HELPER" -- sh -c 'pg_restore --list | grep -Ev "$1" > /tmp/restore.list' sh "$ADMIN_ENTRIES" < "$src/database.dump" \
+    || die "pg_restore cannot read the dump (above)"
+  # The migration grants the runtime role its usual privileges on every table created later. A restored table would have
+  # them on top of its own, and the engine refuses to start: clear the default; the dump sets it again as its last step.
+  # shellcheck disable=SC2016  # expanded in the pod, from its Secret
+  kc exec -i "$HELPER" -- sh -c 'psql --no-psqlrc --no-password --quiet --set=ON_ERROR_STOP=1 --dbname="$MIRABASE_MIGRATION_DATABASE_URL"' <<'SQL' \
+    || die "could not prepare the main database for the restore (above)"
+SELECT DISTINCT format('ALTER DEFAULT PRIVILEGES IN SCHEMA %s REVOKE ALL ON %s FROM %s', d.defaclnamespace::regnamespace,
+  CASE d.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' ELSE 'TYPES' END, a.grantee::regrole)
+FROM pg_default_acl AS d, aclexplode(d.defaclacl) AS a
+WHERE d.defaclrole = current_user::regrole AND d.defaclnamespace <> 0 AND a.grantee <> 0 \gexec
+SQL
   # A failed exec can lose the reply after commit. Leave writes stopped until all replacements have succeeded.
   RESTORE_POINT=${before#"$ROOT"/}
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
@@ -342,7 +389,10 @@ restore() {
     || die "pg_restore did not report success (above)"
   if [ -n "$archive" ]; then
     say "restoring the storage volume $claim"
-    kc exec -i "$HELPER" -- sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < "$archive" \
+    # Unpacked in a directory of its own, then moved up: the archive holds the volume's root directory too, which belongs
+    # to root on most clusters, and tar fails when it cannot set that directory's mode and time.
+    kc exec -i "$HELPER" -- sh -c 'cd /data && find . -mindepth 1 -delete && mkdir .restore && tar xzf - -C .restore \
+      && find .restore -mindepth 1 -maxdepth 1 -exec mv {} . \; && rmdir .restore' < "$archive" \
       || die "restoring the storage volume failed (above)"
   fi
   helper_stop

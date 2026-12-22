@@ -14,6 +14,19 @@ case "$*" in
   *"get deployment mirabase-api "*"spec.replicas"*) [ "$FAULT" != replicas ]; echo 2 ;;
   *"get deployment mirabase-worker "*"spec.replicas"*) echo 3 ;;
   *"persistentVolumeClaim.claimName"*) if [ "$FAULT" != remote ]; then echo storage; fi ;;
+  *"{.data.MIRABASE_BACKUP_DATABASE_URL}")
+    case "$FAULT" in private|public) printf 'postgres://backup@db/mirabase?sslmode=verify-full' | base64 ;; esac ;;
+  *'NODE_EXTRA_CA_CERTS'*) if [ "$FAULT" = private ]; then printf /etc/mirabase/ca/ca.crt; fi ;;
+  *'{.name} {.mountPath}'*) printf '%s\n' 'storage /var/lib/mirabase' 'cache /var/cache' 'ca /etc/mirabase/ca' ;;
+  *'volumes[?(@.name=="ca")]}') printf '{"configMap":{"name":"my-ca"},"name":"ca"}' ;;
+  *'volumeMounts[?(@.mountPath=="/etc/mirabase/ca")]}') printf '{"mountPath":"/etc/mirabase/ca","name":"ca"}' ;;
+  *" run mirabase-ops-"*) printf '%s\n' "${!#}" | sed 's/^--overrides=//' >> "$TRACE.pods" ;;
+  *"psql --no-psqlrc --no-password --quiet"*)
+    record defaults
+    if [ "$FAULT" = defaults ]; then exit 1; fi ;;
+  *"psql --no-psqlrc --no-password --tuples-only"*)
+    record role
+    case "$FAULT" in owner) echo f ;; unreachable) exit 1 ;; *) echo t ;; esac ;;
   *"scale deployment"*) record "${!#}" ;;
   *"wait --for=delete"*)
     record wait
@@ -34,7 +47,6 @@ case "$*" in
     record list
     case "$FAULT" in unreadable|postsecret) exit 1 ;; esac
     echo table ;;
-  *"cat > /tmp/restore.list"*) cat >/dev/null ;;
   *"pg_restore --use-list"*)
     cat >/dev/null
     record database
@@ -81,24 +93,44 @@ check() {
   esac
   echo "passed $fault $1"
 }
-stop='--replicas=0 wait'
+role='role cleanup'
+stop="$role --replicas=0 wait"
 start='--replicas=2 --replicas=3'
 saved="$stop dump copy cleanup"
-check replicas 1 '' backup
+check owner 1 "$role" backup
+check owner 1 "$role" restore sample --yes
+check unreachable 1 "$role" backup
+check replicas 1 "$role" backup
 check lingering 1 "$stop $start" backup
 check replacement 1 "$stop $start" backup
 check lingering 1 "$stop $start" restore sample --yes
 check unknown 1 "$stop $start" backup
 check gone 0 "$saved $start" backup
-check online 0 'dump copy cleanup' backup --online
+check online 0 "$role dump copy cleanup" backup --online
 check unconfirmed 1 '' restore sample
 check corrupt 1 '' restore sample --yes
 check missing 1 '' restore sample --yes
 check unreadable 1 "$saved list cleanup $start" restore sample --yes
 check secrets 1 "$saved apply" restore sample --yes --secrets
 check postsecret 1 "$saved apply list cleanup" restore sample --yes --secrets
-check database 1 "$saved list database cleanup" restore sample --yes
-check storage 1 "$saved list database extract cleanup" restore sample --yes
-check vanished 1 "$saved list database cleanup" restore sample --yes
-check normal 0 "$saved list database extract cleanup $start" restore sample --yes
-check remote 0 "$stop dump cleanup list database cleanup $start" restore sample --yes
+check defaults 1 "$saved list defaults cleanup $start" restore sample --yes
+check database 1 "$saved list defaults database cleanup" restore sample --yes
+check storage 1 "$saved list defaults database extract cleanup" restore sample --yes
+check vanished 1 "$saved list defaults database cleanup" restore sample --yes
+check normal 0 "$saved list defaults database extract cleanup $start" restore sample --yes
+check private 0 "$saved $start" backup
+check public 0 "$saved $start" backup
+# The helper pods of a backup, for the check and for the dump: what they trust and mount.
+pods() {
+  local actual
+  actual=$(jq -r '.spec | [.containers[0].env[0].value // "-", (.containers[0].command[2] | sub("exec sleep.*"; "")),
+    (.containers[0].volumeMounts | map(.name + ":" + .mountPath) | join(",")), (.volumes | map(.name) | join(","))] | join("|")' "$tmp/$1/trace.pods")
+  [ "$actual" = "$2"$'\n'"$3" ] || { printf '%s: the helper pods are\n%s\n' "$1" "$actual" >&2; exit 1; }
+  echo "passed the pods of $1"
+}
+pods gone-backup '-|||' '-||storage:/data|storage'
+pods public-backup '/tmp/ca.pem|cat /etc/ssl/cert.pem  > /tmp/ca.pem; ||' \
+  '/tmp/ca.pem|cat /etc/ssl/cert.pem  > /tmp/ca.pem; |storage:/data|storage'
+pods private-backup '/tmp/ca.pem|cat /etc/ssl/cert.pem /etc/mirabase/ca/ca.crt > /tmp/ca.pem; |ca:/etc/mirabase/ca|ca' \
+  '/tmp/ca.pem|cat /etc/ssl/cert.pem /etc/mirabase/ca/ca.crt > /tmp/ca.pem; |storage:/data,ca:/etc/mirabase/ca|storage,ca'
+check remote 0 "$stop dump cleanup list defaults database cleanup $start" restore sample --yes

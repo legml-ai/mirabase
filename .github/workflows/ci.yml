@@ -791,7 +791,7 @@ jobs:
             scripts/setup-hooks.sh scripts/hooks/lint.sh .githooks/pre-commit scripts/lib/fetch-ports.sh \
             scripts/self-host-k8s.test.sh \
             deploy/all-in-one/start.sh deploy/all-in-one/notice.sh deploy/all-in-one/embeddings.sh \
-            deploy/all-in-one/smoke.sh deploy/quickstart/initdb/01-roles.sh
+            deploy/all-in-one/smoke.sh deploy/quickstart/initdb/01-roles.sh deploy/helm/mirabase/ci/restore-drill.sh
       - name: self-host.sh against a stand-in docker
         run: bash scripts/self-host.test.sh
       - name: self-host-k8s.sh against stand-in kubectl and helm

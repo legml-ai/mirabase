@@ -170,6 +170,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   row of its own under the description.
 - API document: `packs` on the billing price sheet is no longer deprecated. It lists the one-time top-ups on sale, and
   is empty on a deployment that sells none.
+- Self-hosting on Kubernetes: the helper pod of `scripts/self-host-k8s.sh` uses `postgres:17-alpine` when
+  `MIRABASE_OPS_PG_IMAGE` names no image; it used `postgres:17`. An image you name yourself has to be Alpine-based for
+  `sslmode=verify-full`, because the Debian one contains no public certificate authorities.
 
 ### Fixed
 
@@ -340,13 +343,15 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Self-hosting on Kubernetes: `self-host-k8s.sh restore` could leave out tables without saying so, because the end of its
   list of objects was lost on the way into the pod; gave the engine more privileges on the restored tables than the
   migrations do, after which it refused to start; and failed on a storage volume whose root directory belongs to another
-  user. A restore made with an earlier version may be incomplete: check it against its backup. CI now takes a backup and
-  restores it on a cluster.
+  user. A restore made with an earlier version may be incomplete: restore the same backup with this version into an empty
+  database and compare the number of rows per table. CI now takes a backup and restores it on a cluster.
 - `self-host-k8s.sh backup` and `restore`: for `sslmode=verify-full` the helper pod trusts the certificate authorities
-  the engine trusts, the one in `NODE_EXTRA_CA_CERTS` included. Its default image is now `postgres:17-alpine`. The
-  first-tenant command in the chart's install notes mounts `extraVolumes`, for the same reason.
-- Alert rules: `MirabaseNoWorkers` also fires when the last process that reports the number of workers is gone, and the
-  rules on counters also fire for the first event after a start, when the counter did not exist before.
+  the engine trusts, the one in `NODE_EXTRA_CA_CERTS` included. The first-tenant command in the chart's install notes
+  mounts `extraVolumes`, for the same reason.
+- Alert rules: `MirabaseNoWorkers` also fires when the last process that reports the number of workers is gone, which
+  includes a backup that keeps the engine stopped for more than five minutes. The rules that report a single event (a
+  dead letter, storage drift, a failed cleanup) also fire for the first one after a start, when the counter did not
+  exist before.
 
 ### Security
 

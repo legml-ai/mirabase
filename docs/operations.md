@@ -43,19 +43,21 @@ and starts it again ([Self-hosting, Backups](self-hosting.md#backups) has the de
 ```
 
 1. Checks that it can dump the whole database: it connects with `MIRABASE_BACKUP_DATABASE_URL` from the release's
-   migration Secret, and that role must bypass row-level security ([Database roles](self-hosting.md#database-roles)).
-   Without that key it tries `MIRABASE_MIGRATION_DATABASE_URL`.
+   migration Secret, and that role must bypass row-level security and be allowed to read every table
+   ([Database roles](self-hosting.md#database-roles)). Without that key it tries `MIRABASE_MIGRATION_DATABASE_URL`.
 2. Scales the API and worker Deployments to zero and verifies that no matching pods remain. If the wait times
    out, a fresh pod count of zero lets the backup proceed. A failed count or remaining pods stop the backup.
    With `--online` the engine keeps running. The dump is consistent, but files written meanwhile may miss their
-   originals in the object store copy.
+   originals in the object store copy. If the engine is stopped for more than 5 minutes, the alert
+   [`MirabaseNoWorkers`](monitoring.md#queue) fires: silence it in Alertmanager for the time of a backup or restore.
 3. Starts a short-lived pod in the namespace (image `MIRABASE_OPS_PG_IMAGE`, default `postgres:17-alpine`; pin it by
    digest; its major version must be at least the server's, or `pg_dump` refuses) that reads the migration Secret, so
    no connection string appears on a command line. The pod runs as a non-root user, with no
    service account token and every capability dropped. It mounts the storage volume, if there is one: with
    `--online` and a `ReadWriteOnce` volume it can start only on the node of the running pods. With
    `sslmode=verify-full` it trusts the public certificate authorities and the file in `NODE_EXTRA_CA_CERTS`, like the
-   engine.
+   engine. An image of your own must then be Alpine-based (`postgres:<version>-alpine`): the Debian one contains no
+   public certificate authorities.
 4. Dumps the main database (`pg_dump --format=custom`) into `database.dump`.
 5. When the chart keeps the engine's data on a volume (`persistence`), copies it into `storage.tgz`.
 6. Writes the runtime and migration Secrets into `secrets/` (one file per key, mode 600), `helm get values` into

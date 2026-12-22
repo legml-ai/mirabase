@@ -26,7 +26,8 @@ write() { call -X PUT "$files?path=$1" -H "Content-Type: text/markdown" --data-b
 fail() { echo "$*" >&2; exit 1; }
 
 write /drill/before.md "Written before the backup."
-if ./scripts/self-host-k8s.sh backup; then fail "the backup did not ask for a role that bypasses row-level security"; fi
+refused=$(./scripts/self-host-k8s.sh backup 2>&1) && fail "the backup did not ask for a role that bypasses row-level security"
+grep -q "role that bypasses row-level security" <<<"$refused" || fail "the backup failed for another reason: $refused"
 
 # docs/self-hosting.md, "Database roles".
 kubectl exec -i deployment/postgres -- psql -v ON_ERROR_STOP=1 -U postgres -d mirabase <<'SQL'

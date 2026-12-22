@@ -35,6 +35,11 @@ jobs:
         run: pnpm lint
       - name: Quality check tests
         run: node --test scripts/quality/*.test.mjs
+      - name: Alert rules parse, fire for what they stand for and stay quiet otherwise
+        run: |
+          docker run --rm --network none -v "$PWD/deploy/monitoring/prometheus:/rules:ro" -w /rules/tests --entrypoint promtool \
+            prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c \
+            test rules mirabase-alerts.test.yaml
       - name: Repository agent types and event tests
         run: |
           pnpm exec tsc -p scripts/review-bot/tsconfig.json

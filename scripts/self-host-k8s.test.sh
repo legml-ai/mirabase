@@ -21,10 +21,10 @@ case "$*" in
   *'volumes[?(@.name=="ca")]}') printf '{"configMap":{"name":"my-ca"},"name":"ca"}' ;;
   *'volumeMounts[?(@.mountPath=="/etc/mirabase/ca")]}') printf '{"mountPath":"/etc/mirabase/ca","name":"ca"}' ;;
   *" run mirabase-ops-"*) printf '%s\n' "${!#}" | sed 's/^--overrides=//' >> "$TRACE.pods" ;;
-  *"psql --no-psqlrc --no-password --quiet"*)
+  *"psql --no-psqlrc --no-password --quiet"*'="$MIRABASE_MIGRATION_DATABASE_URL"'*)
     record defaults
     if [ "$FAULT" = defaults ]; then exit 1; fi ;;
-  *"psql --no-psqlrc --no-password --tuples-only"*)
+  *"psql --no-psqlrc --no-password --tuples-only"*'="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}"'*)
     record role
     case "$FAULT" in owner) echo f ;; unreachable) exit 1 ;; *) echo t ;; esac ;;
   *"scale deployment"*) record "${!#}" ;;
@@ -37,22 +37,27 @@ case "$*" in
       unknown) echo 0; exit 1 ;;
       *) echo 0 ;;
     esac ;;
-  *"pg_dump --format"*) record dump; echo database ;;
+  *"pg_dump --schema-only"*'="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}" > /dev/null'*)
+    record tables
+    [ "$FAULT" != unreadabletable ] ;;
+  *"pg_dump --format=custom"*'="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}"'*) record dump; echo database ;;
   *"tar czf"*) record copy; cat "$ARCHIVE" ;;
   *"delete pod"*) record cleanup ;;
   *"create secret generic"*) echo secret ;;
   *"apply -f -"*) cat >/dev/null; record apply; [ "$FAULT" != secrets ] ;;
-  *"pg_restore --list"*)
+  *'pg_restore --list | grep -Ev "$1" > /tmp/restore.list'*)
     cat >/dev/null
     record list
     case "$FAULT" in unreadable|postsecret) exit 1 ;; esac
     echo table ;;
-  *"pg_restore --use-list"*)
+  *"pg_restore --use-list=/tmp/restore.list --clean --if-exists --single-transaction --exit-on-error"*)
     cat >/dev/null
     record database
     if [ "$FAULT" = vanished ]; then mv sample/storage.tgz removed.tgz; fi
     [ "$FAULT" != database ] ;;
-  *"tar xzf"*) cat >/dev/null; record extract; [ "$FAULT" != storage ] ;;
+  *"tar xzf - -C .restore"*) cat >/dev/null; record extract; [ "$FAULT" != storage ] ;;
+  *" exec -i "*) cat >/dev/null; record unknown ;;
+  *" exec "*) record unknown ;;
 esac
 MOCK
 printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/bin/helm"
@@ -93,13 +98,15 @@ check() {
   esac
   echo "passed $fault $1"
 }
-role='role cleanup'
+refused='role cleanup'
+role='role tables cleanup'
 stop="$role --replicas=0 wait"
 start='--replicas=2 --replicas=3'
 saved="$stop dump copy cleanup"
-check owner 1 "$role" backup
-check owner 1 "$role" restore sample --yes
-check unreachable 1 "$role" backup
+check owner 1 "$refused" backup
+check owner 1 "$refused" restore sample --yes
+check unreachable 1 "$refused" backup
+check unreadabletable 1 "$role" backup
 check replicas 1 "$role" backup
 check lingering 1 "$stop $start" backup
 check replacement 1 "$stop $start" backup

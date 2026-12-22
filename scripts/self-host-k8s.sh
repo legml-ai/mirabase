@@ -232,7 +232,8 @@ trap cleanup EXIT
 # ---- backup -----------------------------------------------------------------------------------------------------------
 
 # check_backup_role: before the engine stops. Row-level security is on for every table with tenant data, for the tables'
-# owner too, and pg_dump refuses to dump a table that hides rows from its role.
+# owner too, and pg_dump refuses to dump a table that hides rows from its role. It also locks every table first, which
+# needs the right to read it: a dump without rows shows within a second whether the role has that.
 check_backup_role() {
   local secret bypasses
   secret=$(migration_secret)
@@ -241,8 +242,11 @@ check_backup_role() {
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
   bypasses=$(kc exec "$HELPER" -- sh -c 'psql --no-psqlrc --no-password --tuples-only --no-align --dbname="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}" --command="SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user"') \
     || die "could not connect to the main database (above); nothing was stopped or changed"
-  helper_stop
   [ "$bypasses" = t ] || die "$BACKUP_ROLE: add it to the Secret $secret as MIRABASE_BACKUP_DATABASE_URL. Nothing was stopped or changed"
+  # shellcheck disable=SC2016  # expanded in the pod, from its Secret
+  kc exec "$HELPER" -- sh -c 'pg_dump --schema-only --no-password --dbname="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}" > /dev/null' \
+    || die "the role for backups may not read every table (above): GRANT pg_read_all_data to it (docs/self-hosting.md, \"Database roles\"). Nothing was stopped or changed"
+  helper_stop
 }
 
 # save_backup <dir>: what `backup` writes, with the engine already stopped or not.

@@ -62,14 +62,43 @@ const HEADER_LINE = /^(?:[ \t]|From |[!-9;-~]*[ \t]*:)/u
 // Fields that show that the header block goes on. A body line such as "Note: ..." has the form of a field, too.
 const MAIL_FIELD =
   /^(?:from|to|cc|bcc|reply-to|subject|date|message-id|in-reply-to|references|received|mime-version|content-[a-z-]+)[ \t]*:/iu
-// A Content-Type or Content-Disposition field whose parameters continue without indentation, in any part.
-const UNINDENTED_PARAMETERS = /^content-(?:type|disposition)[ \t]*:[^\r\n]*(?:;[ \t]*\r*\n[ \t]*[a-z][\w*-]*=[^\r\n]*)+/gimu
+// The fields whose parameters may go on in the next line, in any part, and a line that begins with such a parameter.
+const PARAMETER_FIELD = /^content-(?:type|disposition)[ \t]*:/gimu
+const PARAMETER_LINE = /([ \t]*)[a-z][\w*-]*=/iuy
 
 /** A file saved as UTF-16 with a byte order mark is converted to UTF-8, because postal-mime reads single bytes. */
 function withoutUtf16(bytes: Uint8Array): Uint8Array {
   const littleEndian = bytes[0] === 0xff && bytes[1] === 0xfe
   if (!littleEndian && !(bytes[0] === 0xfe && bytes[1] === 0xff)) return bytes
   return new TextEncoder().encode(new TextDecoder(littleEndian ? "utf-16le" : "utf-16be").decode(bytes))
+}
+
+/**
+ * Indents the parameters of a Content-Type or Content-Disposition field that go on without indentation, in every part. A
+ * loop over the lines: one pattern for any number of them overflows the stack on a large message made for that.
+ */
+function withFoldedParameters(source: string): string {
+  const folds: number[] = []
+  for (const field of source.matchAll(PARAMETER_FIELD)) {
+    let lineEnd = source.indexOf("\n", field.index)
+    while (lineEnd !== -1) {
+      let at = lineEnd - 1
+      while (source[at] === "\r" || source[at] === " " || source[at] === "\t") at -= 1
+      if (source[at] !== ";") break
+      PARAMETER_LINE.lastIndex = lineEnd + 1
+      const parameter = PARAMETER_LINE.exec(source)
+      if (parameter === null) break
+      if (parameter[1] === "") folds.push(lineEnd + 1)
+      lineEnd = source.indexOf("\n", lineEnd + 1)
+    }
+  }
+  const pieces: string[] = []
+  let from = 0
+  for (const at of folds) {
+    pieces.push(source.slice(from, at))
+    from = at
+  }
+  return [...pieces, source.slice(from)].join(" ")
 }
 
 /**
@@ -100,8 +129,7 @@ function withReadableHeaders(bytes: Uint8Array): Uint8Array {
     if (isBlank(at - 1) || (at > lastMailField && !isWrapped(at))) break
     lines[at] = ` ${lines[at]}`
   }
-  const repaired = (lines.join("\n") + source.slice(end))
-    .replace(UNINDENTED_PARAMETERS, (field) => field.replace(/\n(?![ \t])/gu, "\n "))
+  const repaired = withFoldedParameters(lines.join("\n") + source.slice(end))
   return repaired === raw ? bytes : Uint8Array.from(Buffer.from(repaired, "latin1"))
 }
 

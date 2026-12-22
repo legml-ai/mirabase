@@ -288,6 +288,7 @@ describe("email body", () => {
     ["the same with CR CR LF", encoder.encode(WRAPPED_LINE.replaceAll("\n", "\r\r\n"))],
     ["a boundary wrapped without indentation", encoder.encode(MAIL_SOURCE.replace("; boundary", ";\nboundary"))],
     ["part parameters wrapped without indentation", encoder.encode(MAIL_SOURCE.replace("; charset", ";\ncharset").replace("; name", ";\nname"))],
+    ["part parameters wrapped more than once", encoder.encode(MAIL_SOURCE.replace("; name", ';\nx-one="1;2"; x-two=2;\n x-three=3; \nx-four=4;\nname'))],
   ])("%s does not turn the MIME source into text", async (_name, bytes) => {
     const parsed = await parseEmailFile({ bytes, filename: "m.eml", mime: "message/rfc822" })
     expect(parsed.title).toBe("s")

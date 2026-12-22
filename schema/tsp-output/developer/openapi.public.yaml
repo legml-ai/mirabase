@@ -3939,7 +3939,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -4353,7 +4356,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -4585,7 +4591,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -4818,7 +4827,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -5660,7 +5672,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -5898,7 +5913,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -7672,7 +7690,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -7919,7 +7940,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -8152,7 +8176,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -8400,7 +8427,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -9016,7 +9046,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -9447,7 +9480,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -9856,7 +9892,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -11189,7 +11228,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -11630,7 +11672,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -11877,7 +11922,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -12110,7 +12158,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -12756,7 +12807,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -12988,7 +13042,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -13226,7 +13283,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -14040,7 +14100,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -14470,7 +14533,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -14715,7 +14781,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -15166,7 +15235,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -15581,7 +15653,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -16001,7 +16076,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -16433,7 +16511,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -16672,7 +16753,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -17530,6 +17614,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "402":
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "403":
           description: Access is forbidden.
           content:
@@ -17760,6 +17853,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
+        "402":
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient`: the account has no tokens left, or a debt
+            blocks it. The call did nothing. A retry does not help until tokens are added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
         "403":
           description: Access is forbidden.
           content:
@@ -17958,6 +18059,14 @@ paths:
                 $ref: "#/components/schemas/DevErrorResponse"
         "401":
           description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "402":
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient`: the account has no tokens left, or a debt
+            blocks it. The call did nothing. A retry does not help until tokens are added.
           content:
             application/json:
               schema:
@@ -18178,6 +18287,14 @@ paths:
                 $ref: "#/components/schemas/DevErrorResponse"
         "401":
           description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "402":
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient`: the account has no tokens left, or a debt
+            blocks it. The call did nothing. A retry does not help until tokens are added.
           content:
             application/json:
               schema:
@@ -18737,7 +18854,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -19159,7 +19279,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -19574,7 +19697,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -19874,7 +20000,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -20123,7 +20252,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -20557,7 +20689,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -21172,7 +21307,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -21414,7 +21552,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -21652,7 +21793,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -22383,7 +22527,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -22690,7 +22837,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -23395,7 +23545,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -23893,7 +24046,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -24381,7 +24537,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -24745,7 +24904,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -25753,7 +25915,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -26007,7 +26172,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -27262,7 +27430,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -27715,7 +27886,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -27968,7 +28142,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -28580,7 +28757,8 @@ paths:
         `figures=true` keeps facts that carry a number; `topic` keeps the facts of one topic of the map and adds each
         fact's readable source `files` (an unknown topic, or one with no fact you can read, lists none). Items are paged with `cursor`, and whole items are left out to
         stay within `budget_tokens` (`truncated`). With `query` the items are found by meaning instead: this runs one
-        search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search),
+        search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search, the
+        only case in which this call answers 402),
         maps each hit to the facts it carries, its table, or else the passage itself (`type: "passage"`), and returns
         them in retrieval order, not paged. `query` with `q`, `topic`, `cursor`, `sort` or `type=attention` is 422
         `validation_error`; a `cursor` from another query is 422. A console session may list items but not use `query`
@@ -28742,6 +28920,14 @@ paths:
                 $ref: "#/components/schemas/DevErrorResponse"
         "401":
           description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "402":
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient`: the account has no tokens left, or a debt
+            blocks it. The call did nothing. A retry does not help until tokens are added.
           content:
             application/json:
               schema:
@@ -28946,6 +29132,14 @@ paths:
                 $ref: "#/components/schemas/DevErrorResponse"
         "401":
           description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevErrorResponse"
+        "402":
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient`: the account has no tokens left, or a debt
+            blocks it. The call did nothing. A retry does not help until tokens are added.
           content:
             application/json:
               schema:
@@ -29334,7 +29528,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -29572,7 +29769,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -29825,7 +30025,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -30859,7 +31062,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -31739,7 +31945,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -32191,7 +32400,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -32430,7 +32642,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -32974,7 +33189,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -33224,7 +33442,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -33468,7 +33689,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -33892,7 +34116,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -34208,7 +34435,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -34446,7 +34676,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -35792,7 +36025,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -36025,7 +36261,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:
@@ -36449,7 +36688,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevErrorResponse"
         "402":
-          description: Client error
+          description: |-
+            Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+            debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+            monthly budget). A retry does not help until tokens are added or the limit is raised.
           content:
             application/json:
               schema:

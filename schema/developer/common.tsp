@@ -1229,6 +1229,25 @@ namespace MirabaseDev {
     @body body: DevErrorResponse;
   }
 
+  /**
+   * Only on deployments that sell tokens. `code` is `balance_insufficient` (the balance cannot pay for this call, or a
+   * debt blocks the account), `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's
+   * monthly budget). A retry does not help until tokens are added or the limit is raised.
+   */
+  model DevPaymentRequiredError {
+    @statusCode _: 402;
+    @body body: DevErrorResponse;
+  }
+
+  /**
+   * Only on deployments that sell tokens. `code` is `balance_insufficient`: the account has no tokens left, or a debt
+   * blocks it. The call did nothing. A retry does not help until tokens are added.
+   */
+  model DevBalanceInsufficientError {
+    @statusCode _: 402;
+    @body body: DevErrorResponse;
+  }
+
   alias DevWriteErrors =
     | DevReadErrors
     | DevRequestTimeoutError
@@ -1241,14 +1260,7 @@ namespace MirabaseDev {
       @body body: DevErrorResponse;
     }
     | { @statusCode _: 410; @body body: DevErrorResponse; }
-    | {
-      /**
-       * On deployments that sell tokens: `balance_insufficient` (the balance cannot pay for this write),
-       * `key_token_limit_reached` (the key's token limit) or `budget_exceeded` (the account's monthly budget).
-       */
-      @statusCode _: 402;
-      @body body: DevErrorResponse;
-    }
+    | DevPaymentRequiredError
     | { @statusCode _: 412; @body body: DevErrorResponse; }
     | { @statusCode _: 413; @body body: DevErrorResponse; }
     | { @statusCode _: 415; @body body: DevErrorResponse; }

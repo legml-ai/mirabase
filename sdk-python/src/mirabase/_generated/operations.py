@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen
-# spec sha256 33cf45d73452c8c4f82fc7723ba1b47f9772ca263a38de7b99e0bc2b09bde7bc
+# spec sha256 5c574303015d995181387b5b9a048d853511b350c656bcde4afac7439f62abbc
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -803,7 +803,8 @@ class DeveloperOperations:
         `figures=true` keeps facts that carry a number; `topic` keeps the facts of one topic of the map and adds each
         fact's readable source `files` (an unknown topic, or one with no fact you can read, lists none). Items are paged with `cursor`, and whole items are left out to
         stay within `budget_tokens` (`truncated`). With `query` the items are found by meaning instead: this runs one
-        search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search),
+        search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search, the
+        only case in which this call answers 402),
         maps each hit to the facts it carries, its table, or else the passage itself (`type: "passage"`), and returns
         them in retrieval order, not paged. `query` with `q`, `topic`, `cursor`, `sort` or `type=attention` is 422
         `validation_error`; a `cursor` from another query is 422. A console session may list items but not use `query`

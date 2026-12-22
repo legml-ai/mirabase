@@ -1553,7 +1553,8 @@ Every write, model step (indexing, summaries, memory extraction, OCR, transcript
 stored GiB above the free allowance debits tokens; the ledger says what each debit was for. When the balance cannot pay,
 writes, searches, context requests, answers and model work get 402 \`balance_insufficient\` (remediation
 \`top_up_balance\`). Listing, reading, downloading, exporting and deleting what you stored keep working at a lower rate.
-Background processing waits instead of failing and resumes once tokens are added.
+Background processing waits instead of failing and resumes once tokens are added; an import ends as \`failed\` with
+\`balance_insufficient\` and keeps the files it has imported.
 Tokens taken back by a refund or chargeback after they were spent, or usage that ran past the balance, are owed
 (\`debt_tokens\`): the next purchase pays them first, and the same requests get 402 while \`writes_blocked\` is true.
 

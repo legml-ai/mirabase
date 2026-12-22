@@ -12,6 +12,7 @@
  * title that is the file name of another format (`q4-review.html`) gives way to the first line.
  *
  * "5": PDFs are read with unpdf 3 (PDF.js 6.5), where a glyph with its own combining mark no longer splits a word, and
- * e-mail with postal-mime 4, which reads recipients, repeated fields, encoded forwards and charsets differently.
+ * e-mail with postal-mime 4, which reads recipients, repeated fields, encoded forwards and charsets differently. HTML
+ * without an <html> or <body> tag keeps its text.
  */
 export const PARSER_VERSION = "5"

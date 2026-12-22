@@ -62,9 +62,19 @@ const HEADER_LINE = /^(?:[ \t]|From |[!-9;-~]*[ \t]*:)/u
 // Fields that show that the header block goes on. A body line such as "Note: ..." has the form of a field, too.
 const MAIL_FIELD =
   /^(?:from|to|cc|bcc|reply-to|subject|date|message-id|in-reply-to|references|received|mime-version|content-[a-z-]+)[ \t]*:/iu
-// The fields whose parameters may go on in the next line, in any part, and a line that begins with such a parameter.
-const PARAMETER_FIELD = /^content-(?:type|disposition)[ \t]*:/gimu
-const PARAMETER_LINE = /([ \t]*)[a-z][\w*-]*=/iuy
+const FIELD_NAME = /^[!-9;-~]+(?=:)/u
+const SPACED_FIELD_NAME = /^([!-9;-~]+)[ \t]+(?=:)/u
+// `name="a: b"` has the form of a field, too; below a line that ends in `;` it is a parameter.
+const PARAMETER = /^[a-z][\w*-]*=/iu
+// Below such a field stands no readable text, so the body cannot have started without an empty line.
+const STRUCTURED_BODY =
+  /^content-(?:transfer-encoding[ \t]*:[ \t]*(?:base64|quoted-printable)|type[ \t]*:[ \t]*(?:multipart|message)\/)/iu
+const BOUNDARY = /;\s*boundary\s*=\s*(?:"([^"]*)"|([^\s;]+))/iu
+// A forwarded message with one of these is an attachment, which is not read.
+const ENCODED_OR_ATTACHED = /^content-(?:transfer-encoding:[ \t]*(?:base64|quoted-printable)|disposition:[ \t]*attachment)/iu
+// postal-mime refuses a message with more header bytes, of which every line counts for 64, or with more parts.
+const MAX_HEADER_BYTES = 2 * 1024 * 1024
+const MAX_PARTS = 10_000
 
 /** A file saved as UTF-16 with a byte order mark is converted to UTF-8, because postal-mime reads single bytes. */
 function withoutUtf16(bytes: Uint8Array): Uint8Array {
@@ -73,63 +83,140 @@ function withoutUtf16(bytes: Uint8Array): Uint8Array {
   return new TextEncoder().encode(new TextDecoder(littleEndian ? "utf-16le" : "utf-16be").decode(bytes))
 }
 
-/**
- * Indents the parameters of a Content-Type or Content-Disposition field that go on without indentation, in every part. A
- * loop over the lines: one pattern for any number of them overflows the stack on a large message made for that.
- */
-function withFoldedParameters(source: string): string {
-  const folds: number[] = []
-  for (const field of source.matchAll(PARAMETER_FIELD)) {
-    let lineEnd = source.indexOf("\n", field.index)
-    while (lineEnd !== -1) {
-      let at = lineEnd - 1
-      while (source[at] === "\r" || source[at] === " " || source[at] === "\t") at -= 1
-      if (source[at] !== ";") break
-      PARAMETER_LINE.lastIndex = lineEnd + 1
-      const parameter = PARAMETER_LINE.exec(source)
-      if (parameter === null) break
-      if (parameter[1] === "") folds.push(lineEnd + 1)
-      lineEnd = source.indexOf("\n", lineEnd + 1)
-    }
-  }
-  const pieces: string[] = []
-  let from = 0
-  for (const at of folds) {
-    pieces.push(source.slice(from, at))
-    from = at
-  }
-  return [...pieces, source.slice(from)].join(" ")
+/** A header line in UTF-8 keeps its text around a damaged byte; postal-mime would read the whole line as windows-1252. */
+function withIntactUtf8(line: string): string {
+  if (!/[\u0080-\u00FF]/u.test(line)) return line
+  const text = Buffer.from(line, "latin1").toString("utf8")
+  const damaged = text.split(REPLACEMENT_CHARACTER).length - 1
+  const intact = text.replace(/[\0-\u007F\uFFFD]/gu, "").length
+  return damaged > 0 && intact > damaged ? Buffer.from(text, "utf8").toString("latin1") : line
 }
 
 /**
- * Repairs the header block of the message. Since 4.1.4 postal-mime ends it at the first line that is neither a field nor
- * a fold, so a byte order mark, the `>From ` line of a mailbox export or a line wrapped without indentation would turn
- * the MIME source, base64 attachments included, into the text. Such a line is indented, which makes it a fold; no line
- * is removed. It belongs to the header block when the line before it ends in `;` or `,`, or when a known mail field
- * follows and the block ends like a header. Otherwise the body starts there without an empty line and stays as it is.
+ * One header block as postal-mime 4 needs it: `lines` up to the empty line, `defaultType` for a part that names no
+ * content type (empty for a message), and the start of the `body` below.
  *
- * In the header blocks of the parts only wrapped Content-Type and Content-Disposition parameters are repaired. A
- * `>From ` line at the start of a forwarded message is not: the headers of that message are quoted in the text.
+ * Since 4.1.4 postal-mime ends the block at the first line that is neither a field nor a fold. When headers follow, such
+ * a line becomes a fold of the field above or, with a colon in it (`X-Scan Result: clean`), a field without a name; no
+ * line is removed. Headers follow below a line that ends in `;` or `,`, above a known mail field when the block ends like
+ * a header, and always when the body is encoded or has parts. Otherwise the body starts there without an empty line.
+ *
+ * `Subject :`, which postal-mime takes for another field than `Subject:`, loses the space unless the block has both. A
+ * multipart that names no boundary gets that of its first part.
  */
-function withReadableHeaders(bytes: Uint8Array): Uint8Array {
-  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1")
-  const source = raw.startsWith(BYTE_ORDER_MARK) ? raw.slice(BYTE_ORDER_MARK.length) : raw
-  const end = /\n\r*\n/u.exec(source)?.index ?? source.length
-  const lines = source.slice(0, end).split("\n")
+function readableHeaders(lines: string[], defaultType: string, body: string): {
+  readonly headers: string; readonly rest: string
+  readonly type: string; readonly boundary: string | undefined; readonly isMessage: boolean
+} {
+  // The separator line of a mailbox file, quoted by an export.
+  if (lines[0]?.startsWith(">From ") === true) lines[0] = lines[0].slice(1)
   const isField = (at: number): boolean => HEADER_LINE.test(lines[at] ?? "")
   const isBlank = (at: number): boolean => lines[at]?.trim() === ""
   const isWrapped = (at: number): boolean => /[;,]\s*$/u.test(lines[at - 1] ?? "")
   const last = lines.length - 1
-  const lastMailField = isField(last) || isWrapped(last) ? lines.findLastIndex((line) => MAIL_FIELD.test(line)) : -1
-  // A file whose first line is no header line has no header block.
-  const startsWithHeaders = isField(0) || source.startsWith(">From ")
-  for (let at = startsWithHeaders ? 0 : lines.length; at < lines.length; at += 1) {
-    if (isField(at) || isBlank(at)) continue
-    // A line of nothing but whitespace also separates the headers from the body.
-    if (isBlank(at - 1) || (at > lastMailField && !isWrapped(at))) break
-    lines[at] = ` ${lines[at]}`
+  const mailFields = lines.flatMap((line, at) => MAIL_FIELD.test(line) ? [at] : [])
+  const isStructured = lines.some((line) => STRUCTURED_BODY.test(line))
+  const lastHeader = isStructured ? last : isField(last) || isWrapped(last) ? mailFields.at(-1) ?? -1 : -1
+  const names = new Set(lines.map((line) => FIELD_NAME.exec(line)?.[0].toLowerCase()))
+  // Below a first line that is no field, one mail field shows a header block in a part, but not in a message: that may
+  // be a text without headers which quotes one.
+  const isBlock = lastHeader > 0 && (mailFields.length > 1 || defaultType !== "")
+  const limit = isField(0) || isStructured || isBlock ? lines.length : 0
+  let end = 0
+  for (; end < limit; end += 1) {
+    const line = withIntactUtf8(lines[end] ?? "")
+    const goesOn = isWrapped(end)
+    if ((isField(end) && !(goesOn && PARAMETER.test(line))) || isBlank(end)) {
+      lines[end] = line.replace(SPACED_FIELD_NAME, (spaced, name: string) => names.has(name.toLowerCase()) ? spaced : name)
+    } else {
+      // A line of nothing but whitespace also separates the headers from the body.
+      if (isBlank(end - 1) || (end > lastHeader && !goesOn)) break
+      lines[end] = `${goesOn || !line.includes(":") ? " " : ":"}${line}`
+    }
   }
-  const repaired = withFoldedParameters(lines.join("\n") + source.slice(end))
+  const headers = lines.slice(0, end)
+  const from = headers.findIndex((line) => /^content-type:/iu.test(line))
+  let to = from + 1
+  while (/^[ \t]/u.test(headers[to] ?? "")) to += 1
+  const type = from === -1 ? defaultType : headers.slice(from, to).join("").slice("content-type:".length).trim()
+  let boundary: string | undefined
+  if (/^multipart\//iu.test(type)) {
+    const named = BOUNDARY.exec(type)
+    boundary = named?.[1] ?? named?.[2] ?? /(?:^|\n)--([^"\r\n]+)\r*\n(?=content-)/iu.exec(body)?.[1]
+    if (named === null && boundary !== undefined) {
+      headers.splice(from, to - from, `Content-Type: ${type}; boundary="${boundary.trimEnd()}"\n`)
+    }
+  }
+  return {
+    headers: headers.join(""),
+    rest: lines.slice(end).join(""),
+    type,
+    boundary: boundary?.trimEnd(),
+    isMessage: /^message\/rfc822/iu.test(type) && !headers.some((line) => ENCODED_OR_ATTACHED.test(line)),
+  }
+}
+
+/**
+ * Repairs the header blocks of a message: its own, those of its parts and those of the messages forwarded in it.
+ * Without that, a byte order mark, the `>From ` line of a mailbox export or a line wrapped without indentation would
+ * turn the MIME source below it, base64 attachments included, into the text. The bodies stay as they are.
+ */
+function withReadableHeaders(bytes: Uint8Array): Uint8Array {
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1")
+  const source = raw.startsWith(BYTE_ORDER_MARK) ? raw.slice(BYTE_ORDER_MARK.length) : raw
+  const lineAt = (from: number): string => {
+    const end = source.indexOf("\n", from)
+    return source.slice(from, end === -1 ? source.length : end + 1)
+  }
+  // The delimiter line of every multipart so far, and what a part of it is that names no content type.
+  const partTypes = new Map<string, string>()
+  const isDelimiter = (line: string): boolean => {
+    if (!line.startsWith("--")) return false
+    const value = line.trimEnd()
+    return partTypes.has(value) || (value.endsWith("--") && partTypes.has(value.slice(0, -2)))
+  }
+  const nextDashes = (from: number): number => {
+    if (source.startsWith("--", from)) return from
+    const at = source.indexOf("\n--", from)
+    return at === -1 ? source.length : at + 1
+  }
+  const pieces: string[] = []
+  let headerBytes = 0
+  let at = 0
+  let type: string | undefined = ""
+  while (type !== undefined) {
+    const lines: string[] = []
+    let line = lineAt(at)
+    for (; !/^\r*\n?$/u.test(line) && !isDelimiter(line); line = lineAt(at)) {
+      lines.push(line)
+      at += line.length
+      headerBytes += Math.max(line.length, 64)
+      if (headerBytes > MAX_HEADER_BYTES) return bytes
+    }
+    if (pieces.length > 2 * MAX_PARTS) return bytes
+    const block = readableHeaders(lines, type, source.slice(at, at + 1024))
+    if (block.boundary !== undefined) {
+      partTypes.set(`--${block.boundary}`, /^multipart\/digest/iu.test(block.type) ? "message/rfc822" : "text/plain")
+    }
+    at -= block.rest.length
+    const from = at
+    if (block.isMessage && block.rest === "" && line !== "" && !isDelimiter(line)) {
+      // The forwarded message starts below the empty line.
+      at += line.length
+      type = ""
+    } else {
+      type = undefined
+      if (partTypes.size === 0) at = source.length
+      while (type === undefined && at < source.length) {
+        at = nextDashes(at)
+        const delimiter = lineAt(at)
+        at += delimiter.length
+        type = partTypes.get(delimiter.trimEnd())
+      }
+    }
+    pieces.push(block.headers, source.slice(from, at))
+  }
+  const repaired = pieces.join("")
   return repaired === raw ? bytes : Uint8Array.from(Buffer.from(repaired, "latin1"))
 }
 

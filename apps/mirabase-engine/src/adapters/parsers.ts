@@ -888,7 +888,9 @@ export function htmlToPlainText(html: string): string {
     const { document } = parseHtml(html)
     for (const element of document.querySelectorAll("script,style,noscript,template,head")) element.remove()
     for (const element of document.querySelectorAll(BLOCK_SELECTOR)) element.appendChild(document.createTextNode("\n"))
-    text = (document.body ?? document.documentElement)?.textContent ?? ""
+    // The tree has only the tags the markup has, and mail often has no <html> or <body>: every top-level node is read.
+    const nodes = [...document.childNodes].filter((node) => node.nodeType !== document.COMMENT_NODE)
+    text = nodes.map((node) => node.textContent ?? "").join("")
   } catch (error) {
     if (!(error instanceof MarkupTooComplexError)) throw error
     text = markupToPlainText(html)

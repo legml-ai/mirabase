@@ -153,15 +153,17 @@ Template for each release. Keep the headings in this order and leave out the emp
   console `mirabase web` serves sends its own that way.
 - Console, on a phone: a page's button (Refresh, New key, New Space) is on the title's row when it fits there. It took a
   row of its own under the description.
-- Parser version 4 → 5 (`PARSER_VERSION` in `@mirabase/document-parsing`), for PDF and e-mail files. PDFs are read with
+- Parser version 4 → 5 (`PARSER_VERSION` in `@mirabase/document-parsing`), for PDF, e-mail and HTML files. PDFs are read with
   unpdf 3 (PDF.js 6.5): a glyph that carries its own combining mark, as in Thai, Hindi and Latin text with decomposed
   accents, no longer puts a space or a line break inside the word. E-mail is read with postal-mime 4: recipients keep
   their order, the first of two `Subject` lines counts, an HTML body that names its charset in a `<meta>` tag is read
-  with it, a header line wrapped without indentation is kept as part of its field, and a message saved as UTF-16 is read.
+  with it, a header line wrapped without indentation is kept as part of its field, a multipart message without a boundary
+  is read, and so is a message saved as UTF-16. HTML mail and short HTML files whose markup has no `<html>` or no `<body>`
+  tag keep their text; until now a mail whose only text was such HTML had none.
   A forwarded message encoded as base64 or quoted-printable is listed as an attachment instead of being quoted in the
   text, so search no longer finds the text inside it. For e-mail text that names no charset and is not UTF-8: a base64
   or quoted-printable part is read as windows-1252, and when no known encoding fits an unencoded message, it is still
-  read as UTF-8 and the Entry's downgrade list now says so. Only the output for PDF and e-mail files changes. Existing
+  read as UTF-8 and the Entry's downgrade list now says so. Only the output for PDF, e-mail and HTML files changes. Existing
   files keep their old text until their content changes or they are reprocessed with
   `POST /v2/entries/{entry_id}/reprocess`, which can make model calls (see
   [Upgrading](docs/self-hosting.md#upgrading)).

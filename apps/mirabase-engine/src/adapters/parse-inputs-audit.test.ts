@@ -40,6 +40,21 @@ describe("HTML files", () => {
     expect(parsed.content).toContain("会议纪要")
   })
 
+  test.each([
+    ["no <html> or <body>", "<div>Dear all,</div><p>the report is due on Friday.</p>"],
+    ["<html> without <body>", "<html><p>Dear all,</p><p>the report is due on Friday.</p></html>"],
+    ["<body> without <html>", "<body><p>Dear all,</p><p>the report is due on Friday.</p></body>"],
+    ["text outside every tag", "Dear all,<br>the report is due on Friday."],
+    ["no tag at all", "Dear all,\nthe report is due on Friday."],
+    ["a comment first", "<!-- a template --><p>Dear all,</p><p>the report is due on Friday.</p>"],
+    ["a block before the page", "<div>Dear all,</div><html><head><title>x</title></head><body>the report is due on Friday.</body></html>"],
+  ])("a short page or HTML mail with %s keeps its text", async (_name, html) => {
+    const text = "Dear all,\nthe report is due on Friday."
+    expect(parseHtmlFile({ bytes: encoder.encode(html), filename: "a.html", mime: "text/html" }).content).toBe(text)
+    const mail = `From: a@example.com\nSubject: s\nContent-Type: text/html; charset=utf-8\n\n${html}`
+    expect((await parseEmailFile({ bytes: encoder.encode(mail), filename: "m.eml", mime: "message/rfc822" })).content).toContain(text)
+  })
+
   // Extraction of oversized HTML is synchronous and would block the event loop.
   test("HTML over the character limit is rejected permanently before extraction", () => {
     const html = `<html><body><p>${"字".repeat(CONTENT_MAX_CHARS + 1)}</p></body></html>`
@@ -289,6 +304,9 @@ describe("email body", () => {
     ["a boundary wrapped without indentation", encoder.encode(MAIL_SOURCE.replace("; boundary", ";\nboundary"))],
     ["part parameters wrapped without indentation", encoder.encode(MAIL_SOURCE.replace("; charset", ";\ncharset").replace("; name", ";\nname"))],
     ["part parameters wrapped more than once", encoder.encode(MAIL_SOURCE.replace("; name", ';\nx-one="1;2"; x-two=2;\n x-three=3; \nx-four=4;\nname'))],
+    ["a wrapped part parameter with a colon in its value", encoder.encode(MAIL_SOURCE.replace("; name", ';\nx-from="http://a.example";\nname'))],
+    ["a multipart that names no boundary", encoder.encode(MAIL_SOURCE.replace('; boundary="M"', ""))],
+    ["a space before every colon", encoder.encode(MAIL_SOURCE.replace(/^([\w-]+):/gmu, "$1 :"))],
   ])("%s does not turn the MIME source into text", async (_name, bytes) => {
     const parsed = await parseEmailFile({ bytes, filename: "m.eml", mime: "message/rfc822" })
     expect(parsed.title).toBe("s")
@@ -307,6 +325,55 @@ describe("email body", () => {
     expect(parsed.title).toBe("s")
     expect(parsed.meta?.["to"]).toEqual(["b@example.com"])
     expect(parsed.content.endsWith("\n\nbody text")).toBe(true)
+  })
+
+  test.each([
+    ["the >From line of a mailbox export", ">From c@example.com Mon Jul 27 09:15:00 2026\n" + MAIL_SOURCE],
+    ["a line wrapped without indentation", WRAPPED_LINE],
+    ["a space before every colon", MAIL_SOURCE.replace(/^([\w-]+):/gmu, "$1 :")],
+  ])("%s in a forwarded message does not turn the MIME source into text", async (_name, forwarded) => {
+    const outer = (type: string, part: string): string =>
+      `From: b@example.com\nSubject: outer\nContent-Type: ${type}; boundary=O\n\n--O\n${part}\n${forwarded}--O--\n`
+    for (const source of [outer("multipart/mixed", "Content-Type: message/rfc822\n"), outer("multipart/digest", "")]) {
+      const parsed = await parseEmailFile({ bytes: encoder.encode(source), filename: "m.eml", mime: "message/rfc822" })
+      expect(parsed.title).toBe("outer")
+      expect(parsed.content).toContain("a@example.com")
+      expect(parsed.content).toContain("body text,")
+      expect(parsed.content).not.toMatch(/Content-|From c@|JVBERi0xLjQ=/u)
+      expect(parsed.meta?.["attachments"]).toMatchObject([{ filename: "a.pdf", bytes: 8 }])
+    }
+  })
+
+  test.each(["From", "To", "Content-Type"])("a line with a colon that is no field above %s does not turn the MIME source into text", async (field) => {
+    const source = MAIL_SOURCE.replaceAll(new RegExp(`^${field}:`, "gmu"), "X-Scan Result: clean\n$&")
+    const parsed = await parseEmailFile({ bytes: encoder.encode(source), filename: "m.eml", mime: "message/rfc822" })
+    expect(parsed.title).toBe("s")
+    expect(parsed.meta?.["from"]).toBe("a@example.com")
+    expect(parsed.content).toContain("body text,")
+    expect(parsed.content).not.toMatch(/Content-|X-Scan|JVBERi0xLjQ=/u)
+    expect(parsed.meta?.["attachments"]).toMatchObject([{ filename: "a.pdf", bytes: 8 }])
+  })
+
+  test("the text of a forwarded HTML mail is read", async () => {
+    const forwarded = "From: c@example.com\nSubject: inner\nContent-Type: text/html\n\n<html><body><p>due on Friday</p></body></html>"
+    const source = `From: a@example.com\nSubject: s\nContent-Type: multipart/mixed; boundary=M\n\n--M\nContent-Type: message/rfc822\n\n${forwarded}\n--M--\n`
+    const parsed = await parseEmailFile({ bytes: encoder.encode(source), filename: "m.eml", mime: "message/rfc822" })
+    expect(parsed.content).toContain("due on Friday")
+    expect(parsed.content).toContain("c@example.com")
+  })
+
+  test("a field with a space before the colon does not replace the same field without one", async () => {
+    const source = "From : c@example.com\nFrom: a@example.com\nSubject : s\n\nbody text"
+    const parsed = await parseEmailFile({ bytes: encoder.encode(source), filename: "m.eml", mime: "message/rfc822" })
+    expect(parsed.meta?.["from"]).toBe("a@example.com")
+    expect(parsed.title).toBe("s")
+  })
+
+  test("a subject in UTF-8 that was cut inside a character keeps the rest", async () => {
+    const subject = encoder.encode("Subject: 各位同事：本月报销").subarray(0, -1)
+    const bytes = Buffer.concat([subject, encoder.encode("\nTo: b@example.com\n\nbody text")])
+    const parsed = await parseEmailFile({ bytes, filename: "m.eml", mime: "message/rfc822" })
+    expect(parsed.title).toBe("各位同事：本月报\uFFFD")
   })
 
   test("a subject and a recipient list wrapped without indentation keep their second line", async () => {

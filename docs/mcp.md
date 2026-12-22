@@ -357,7 +357,16 @@ Then install the skills. dsh reads Agent Skills from `~/.agents/skills/` (the fo
 
 ### Cursor
 
-What you need: Cursor (now Grok Build), and `AGENT_KEY` where it can read it. On macOS and Linux, Cursor reads the variables that your shell profile exports, also when you open it from the Dock or a menu; a variable set in one terminal only is there when you start Cursor from that terminal (`cursor <your project>`). To load the key from the [file you keep it in](#keep-revoke-and-replace-the-key), add the line `. ~/.config/mirabase/agent.env` to your shell profile. On Windows, set a user variable. Restart Cursor after a change.
+What you need: Cursor (now Grok Build), and the agent's key in a variable that it can read. On macOS and Linux, Cursor reads the variables that your shell profile exports, also when you open it from the Dock or a menu; a variable set in one terminal only is there when you start Cursor from that terminal (`cursor <your project>`). To load the key from the [file you keep it in](#keep-revoke-and-replace-the-key), add these lines to your shell profile:
+
+```bash
+. ~/.config/mirabase/agent.env
+export AGENT_AUTH="$AGENT_KEY"
+```
+
+On Windows, set `AGENT_AUTH` as a user variable. Restart Cursor after a change.
+
+The second line copies the key to another name because Cursor's Agents Window on macOS and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, and the server then answers `401` ([Cursor's answer](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/7)). From the version that has the fix, `AGENT_KEY` works again: Cursor announced it for 3.37, and we have not seen it yet.
 
 Put this in `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one repository). Cursor's syntax for a variable is `${env:NAME}`, and the entry has no `type`:
 
@@ -366,7 +375,7 @@ Put this in `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one repo
   "mcpServers": {
     "mirabase": {
       "url": "http://127.0.0.1:4010/mcp",
-      "headers": { "Authorization": "Bearer ${env:AGENT_KEY}" }
+      "headers": { "Authorization": "Bearer ${env:AGENT_AUTH}" }
     }
   }
 }
@@ -376,7 +385,7 @@ To check the connection, open Customize in the sidebar and select MCPs. A server
 
 ### VS Code
 
-What you need: VS Code 1.142 or newer, and `AGENT_KEY` in your shell profile or your Windows user variables, as for [Cursor](#cursor). VS Code reads it once, when it starts.
+What you need: VS Code 1.142 or newer, and `AGENT_KEY` in your shell profile (the line `. ~/.config/mirabase/agent.env`) or your Windows user variables. VS Code reads it once, when it starts.
 
 Put this in `.mcp.json` in the root of a repository, or in `~/.copilot/mcp-config.json` for every project:
 
@@ -402,7 +411,20 @@ Claude Code reads the same `.mcp.json`, so one file serves both; GitHub Copilot 
 
 Windsurf has been called Devin Desktop since June 2026. What you need: the app, started from a shell where `AGENT_KEY` is exported.
 
-Put the entry of the [Cursor section](#cursor) in `~/.config/devin/mcp_config.json` (Windows: `%APPDATA%\devin\mcp_config.json`) for every project, or in `.devin/mcp_config.json` in a repository. Then open Customize in the Agents window, select MCPs, then This computer, and refresh the list.
+Put this in `~/.config/devin/mcp_config.json` (Windows: `%APPDATA%\devin\mcp_config.json`) for every project, or in `.devin/mcp_config.json` in a repository:
+
+```json
+{
+  "mcpServers": {
+    "mirabase": {
+      "url": "http://127.0.0.1:4010/mcp",
+      "headers": { "Authorization": "Bearer ${env:AGENT_KEY}" }
+    }
+  }
+}
+```
+
+Then open Customize in the Agents window, select MCPs, then This computer, and refresh the list.
 
 If the server answers `401`, check that you started the app from a shell where `AGENT_KEY` is set. If you did, the app does not fill in the variable: its documentation names `${env:NAME}` in `headers` only for its JetBrains plugin. Then write the key itself into a file that stays on your computer: the one in your home folder, or `.devin/mcp_config.local.json` in a repository, which must not be committed. Make that file readable only by you (`chmod 600`). The installer and the CLI keep a key that you wrote into the file in your home folder.
 
@@ -539,7 +561,7 @@ npx @mirabase/mcp install
 In a terminal it asks:
 
 1. **Which clients to connect.** The ones it found are selected.
-2. **How they sign in.** *Sign in with OAuth (browser)* writes the address alone; each client signs in on its own, and the Mirabase console asks you to choose the Spaces and permissions for it ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud)). The installer prints where each client starts the sign-in (Claude Code: `/mcp`, then Authenticate; Codex: `codex mcp login mirabase`, which it offers to run; Cursor: Customize, MCPs, Sign In; Devin Desktop: Customize, MCPs, This computer, Authenticate; VS Code: Chat: Open Customizations, MCP Servers, Authenticate) and the steps for Claude and ChatGPT. *Use an API key* takes the key from `MIRABASE_API_KEY` (`--key-env` names another variable, and makes this the default answer) or asks for it with the input hidden, and checks it with the server before writing anything. The entries name the variable; writing the key itself into each client's file is a separate choice, made after a warning. A self-hosted engine has no sign-in, so there the installer asks for a key only.
+2. **How they sign in.** *Sign in with OAuth (browser)* writes the address alone; each client signs in on its own, and the Mirabase console asks you to choose the Spaces and permissions for it ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud)). The installer prints where each client starts the sign-in (Claude Code: `/mcp`, then Authenticate; Codex: `codex mcp login mirabase`, which it offers to run; Cursor: Customize, MCPs, Sign In; Devin Desktop: Customize, MCPs, This computer, Authenticate; VS Code: Chat: Open Customizations, MCP Servers, Authenticate) and the steps for Claude and ChatGPT. *Use an API key* takes the key from `MIRABASE_API_KEY` (`--key-env` names another variable, and makes this the default answer) or asks for it with the input hidden, and checks it with the server before writing anything. The entries name the variable, and Cursor's names a copy of it (see "Cursor and `--key-env`" below); writing the key itself into each client's file is a separate choice, made after a warning. A self-hosted engine has no sign-in, so there the installer asks for a key only.
 3. **What to do with an entry that is already there:** replace it or keep it, per client.
 
 It shows the plan and asks once before writing; for Claude Code it offers to run `claude mcp add`. It sets up DeepSeek Harness with a key only, and Claude Desktop signs in through a custom connector rather than its config file.
@@ -553,18 +575,26 @@ npx @mirabase/mcp install --auth key --api-url "$MIRABASE_API_URL" --key-env AGE
 
 For Claude Code it prints the `claude mcp add` command, also with `--yes`; run that command yourself. `--auth oauth` refuses a server that does not offer sign-in, and a run for DeepSeek Harness alone. `--auth key` checks the key in the variable first and writes nothing if the server refuses it, or if the variable is empty (`--no-verify` skips the check and writes the entries for a key you set later); `--write-key` writes the key itself into the files. `--keep-existing` keeps an entry that is already there. Without `--auth`, the entries name the key's variable and nothing is sent over the network. Without `--api-url` the entries point at Mirabase Cloud; `--tools full` gives every tool (`mira.*`), at `/mcp` with a key and `/mcp/full` with sign-in, instead of `/mcp/lean`. The flags are listed in [integrations/mcp](../integrations/mcp/README.md#install-into-the-hosts-on-this-machine).
 
+**Cursor and `--key-env`.** Cursor's Agents Window does not pass on a variable whose name ends in `_KEY`, `_TOKEN` or `_SECRET` ([details](#cursor)). Without `--key-env`, Cursor's entry names `MIRABASE_AUTH` (up to 0.11.8: `MIRABASE_API_KEY`), and the installer prints the line for your shell profile that copies `MIRABASE_API_KEY` to that name. A name you give is kept, with a warning when it has such an ending. So for `AGENT_KEY`, set `AGENT_AUTH` as in the [Cursor section](#cursor) and run the installer for Cursor with that name; its entry then keeps it, also when you run the command for all clients again:
+
+```bash
+npx @mirabase/mcp install --hosts cursor --auth key --api-url "$MIRABASE_API_URL" --key-env AGENT_AUTH --tools full
+```
+
+If an earlier version wrote your Cursor entry, run the installer again for the same address: it changes only the name, and your other settings in the entry stay. The CLI below does the same.
+
 **Several agents.** Give each agent its own access, so you can see and revoke each one separately. With sign-in, each client signs in on its own and the console lists each connection under "Connected agents" with its Spaces and permissions. With keys, create one key per agent and run the installer once per client, each with its own variable:
 
 ```bash
 npx @mirabase/mcp install --hosts claude-code --auth key --key-env CLAUDE_MIRABASE_KEY
-npx @mirabase/mcp install --hosts cursor --auth key --key-env CURSOR_MIRABASE_KEY
+npx @mirabase/mcp install --hosts cursor --auth key --key-env CURSOR_MIRABASE_AUTH
 ```
 
 Without Node.js, the [CLI](sdks.md#cli) (macOS and Linux) writes the key-based entry for one client at a time. It has no `--api-url`: it reads the address from `MIRABASE_API_URL` in its environment and points at Mirabase Cloud when that is not set, so export it first:
 
 ```bash
 export MIRABASE_API_URL
-mirabase connect cursor --key-env AGENT_KEY --tools full --dry-run
+mirabase connect cursor --key-env AGENT_AUTH --tools full --dry-run
 ```
 
 The clients it knows are `claude-code`, `codex`, `cursor`, `windsurf` (Devin Desktop; `devin-desktop` works too), `vscode`, `claude-desktop` and `deepseek-harness`. For `claude-code` it prints the `claude mcp add` command for you to run.

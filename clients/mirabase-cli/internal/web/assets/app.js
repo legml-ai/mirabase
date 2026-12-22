@@ -349,7 +349,7 @@
     }
     if (res.issue_err) parts.push(el("div", { class: "banner-error", text: `No key was issued. ${res.issue_err}` }));
     for (const step of res.steps || []) {
-      if (step.note) parts.push(el("div", { class: "muted", text: step.note }));
+      if (step.note) parts.push(el("div", { class: "muted agent-note", text: step.note }));
       if (step.snippet) {
         const pre = el("pre", { text: step.snippet });
         parts.push(pre, copyButton("Copy command", pre));

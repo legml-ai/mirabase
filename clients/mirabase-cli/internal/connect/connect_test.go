@@ -2,6 +2,7 @@ package connect
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -83,8 +84,9 @@ func (r *rig) assertNoKeyOnDisk() {
 }
 
 // The shapes written here are the ones integrations/mcp generates into hosts/: a change there must be made here too.
-// hosts/ is generated with --key-env AGENT_KEY (integrations/mcp `pnpm hosts`, as in docs/mcp.md and examples/mcp-setup),
-// so the entries are built here with the same key env; the default (MIRABASE_API_KEY) is covered by the tests below.
+// hosts/ is generated with --key-env AGENT_KEY, and AGENT_AUTH for Cursor (integrations/mcp `pnpm hosts`, as in docs/mcp.md
+// and examples/mcp-setup), so the entries are built here with the same key env; the default (MIRABASE_API_KEY) is covered by
+// the tests below.
 func TestShapesMatchTheTypeScriptInstaller(t *testing.T) {
 	hosts := "../../../../integrations/mcp/hosts"
 	if _, err := os.Stat(hosts); err != nil {
@@ -94,12 +96,14 @@ func TestShapesMatchTheTypeScriptInstaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cursor := r
+	cursor.keyEnv = cursorCopy(r.keyEnv)
 	wrap := func(section string, entry json.RawMessage) string {
 		return string(object{{section, object{{serverName, entry}}.raw()}}.raw())
 	}
 	for file, got := range map[string]string{
 		"claude-code/.mcp.json":                     wrap("mcpServers", claudeCodeProjectServer(r)),
-		"cursor/mcp.json":                           wrap("mcpServers", cursorServer(r)),
+		"cursor/mcp.json":                           wrap("mcpServers", cursorServer(cursor)),
 		"windsurf/mcp_config.json":                  wrap("mcpServers", cursorServer(r)),
 		"claude-desktop/claude_desktop_config.json": wrap("mcpServers", claudeDesktopServer(r, desktopKeyHolder)),
 		"vscode/.mcp.json":                          wrap("mcpServers", claudeCodeProjectServer(r)),
@@ -142,7 +146,7 @@ func TestCursorKeepsEverythingElseAndIsIdempotent(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	after := readFile(t, file)
-	want := "{\n    \"zeta\": {\n        \"keep\": [\n            1,\n            2\n        ]\n    },\n    \"mcpServers\": {\n        \"other\": {\n            \"url\": \"https://other.example\"\n        },\n        \"mirabase\": {\n            \"url\": \"https://api.mirabase.io/mcp/lean\",\n            \"headers\": {\n                \"Authorization\": \"Bearer ${env:MIRABASE_API_KEY}\"\n            }\n        }\n    },\n    \"alpha\": true\n}\n"
+	want := "{\n    \"zeta\": {\n        \"keep\": [\n            1,\n            2\n        ]\n    },\n    \"mcpServers\": {\n        \"other\": {\n            \"url\": \"https://other.example\"\n        },\n        \"mirabase\": {\n            \"url\": \"https://api.mirabase.io/mcp/lean\",\n            \"headers\": {\n                \"Authorization\": \"Bearer ${env:MIRABASE_AUTH}\"\n            }\n        }\n    },\n    \"alpha\": true\n}\n"
 	if after != want {
 		t.Fatalf("file:\n%s", after)
 	}
@@ -167,6 +171,140 @@ func TestCursorKeepsEverythingElseAndIsIdempotent(t *testing.T) {
 		t.Fatal(got)
 	}
 	r.assertNoKeyOnDisk()
+}
+
+// cursorHides is why Cursor does not see a variable that ends in _KEY, and cursorNote what its step says by default;
+// integrations/mcp prints the same text (test/install.test.ts).
+func cursorHides(name string) string {
+	return "Cursor's Agents Window on macOS and Linux does not pass " + name + " to MCP servers, because the name ends in _KEY: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/7"
+}
+
+var cursorNote = strings.Join([]string{
+	"Cursor reads the key from MIRABASE_AUTH. Add this line to your shell profile, below the line that sets MIRABASE_API_KEY:",
+	`  export MIRABASE_AUTH="$MIRABASE_API_KEY"`,
+	"Then quit Cursor and open it again. Opened from the Dock, it does not see a variable that is set only in this shell. On Windows, set MIRABASE_AUTH as a user variable.",
+	cursorHides("MIRABASE_API_KEY"),
+}, "\n")
+
+// In an entry an earlier version wrote, only the variable's name changes, and nobody else's entry does.
+func TestCursorRenamesTheVariableOfAnEarlierEntry(t *testing.T) {
+	r := setup(t)
+	file := filepath.Join(r.env.Home, ".cursor", "mcp.json")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	// The person's own settings and another header in the entry; before and after it, entries that are not ours.
+	const shape = `{
+  "mcpServers": {
+    "work": {
+      "url": "https://work.example/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:MIRABASE_API_KEY}"
+      }
+    },
+    "mirabase": {
+      "type": "http",
+      "url": "https://api.mirabase.io/mcp/lean",
+      "headers": {
+        "X-Team": "a",
+        "Authorization": "Bearer ${env:%s}"
+      },
+      "disabled": false
+    },
+    "mirabase-dev": {
+      "url": "https://api.mirabase.io/mcp/lean",
+      "headers": {
+        "Authorization": "Bearer ${env:MIRABASE_API_KEY}"
+      }
+    }
+  }
+}
+`
+	before, after := fmt.Sprintf(shape, "MIRABASE_API_KEY"), fmt.Sprintf(shape, "MIRABASE_AUTH")
+	os.WriteFile(file, []byte(before), 0o600)
+	want := Step{Host: "cursor", Status: WouldWrite, File: file, Change: "names MIRABASE_AUTH in place of MIRABASE_API_KEY", Note: cursorNote}
+	if s := r.one(Options{Host: "cursor", DryRun: true}); s != want || readFile(t, file) != before {
+		t.Fatalf("dry run: %+v", s)
+	}
+	want.Status = Written
+	if s := r.one(Options{Host: "cursor"}); s != want || readFile(t, file) != after || readFile(t, file+".mirabase-backup") != before {
+		t.Fatalf("%+v\n%s", s, readFile(t, file))
+	}
+	// Again: nothing to change, and the hint stays, since the entry does not say whether the variable is set.
+	want.Status, want.Change = Unchanged, ""
+	if s := r.one(Options{Host: "cursor"}); s != want || readFile(t, file) != after {
+		t.Fatalf("second run: %+v", s)
+	}
+	r.assertNoKeyOnDisk()
+}
+
+// A name the person chose is written as it is, with a warning. Its copy is taken when they ask for it, and then stays.
+func TestCursorKeepsANameThePersonChose(t *testing.T) {
+	r := setup(t)
+	file := filepath.Join(r.env.Home, ".cursor", "mcp.json")
+	warning := func(name, copied string) string {
+		return fmt.Sprintf("%s\nUntil then, add this line to your shell profile, below the line that sets %s:\n  export %s=\"$%s\"\nThen open a new shell and run this again with --key-env %s.", cursorHides(name), name, copied, name, copied)
+	}
+	copied := strings.NewReplacer("MIRABASE_API_KEY", "AGENT_KEY", "MIRABASE_AUTH", "AGENT_AUTH").Replace(cursorNote)
+	for i, run := range []struct {
+		o     Options
+		want  Step
+		path  string
+		names string
+	}{
+		{Options{KeyEnv: "AGENT_KEY"}, Step{Status: Written, Note: warning("AGENT_KEY", "AGENT_AUTH")}, "/mcp/lean", "AGENT_KEY"},
+		{Options{KeyEnv: "AGENT_AUTH"}, Step{Status: Written, Change: "names AGENT_AUTH in place of AGENT_KEY"}, "/mcp/lean", "AGENT_AUTH"},
+		{Options{KeyEnv: "AGENT_KEY"}, Step{Status: Unchanged, Note: copied}, "/mcp/lean", "AGENT_AUTH"},
+		{Options{KeyEnv: "AGENT_KEY", Tools: "full"}, Step{Status: Written, Change: "replaces the current entry", Note: copied}, "/mcp", "AGENT_AUTH"},
+		// The usual variable, given by name, is a choice too. The address differs, so the entry is replaced.
+		{Options{KeyEnv: "MIRABASE_API_KEY"}, Step{Status: Written, Change: "replaces the current entry", Note: warning("MIRABASE_API_KEY", "MIRABASE_AUTH")}, "/mcp/lean", "MIRABASE_API_KEY"},
+	} {
+		run.o.Host, run.want.Host, run.want.File = "cursor", "cursor", file
+		if s := r.one(run.o); s != run.want {
+			t.Fatalf("run %d: %+v", i, s)
+		}
+		entry := fmt.Sprintf(`{"mcpServers": {"mirabase": {"url": "https://api.mirabase.io%s", "headers": {"Authorization": "Bearer ${env:%s}"}}}}`, run.path, run.names)
+		if got := readFile(t, file); !reflect.DeepEqual(parsed(t, got), parsed(t, entry)) {
+			t.Fatalf("run %d:\n%s", i, got)
+		}
+	}
+}
+
+func TestCursorWarnsByTheEndingOfTheName(t *testing.T) {
+	r := setup(t)
+	for name, copied := range map[string]string{
+		"AGENT_KEY": "AGENT_AUTH", "CURSOR_TOKEN": "CURSOR_AUTH", "TEAM_SECRET": "TEAM_AUTH",
+		"AGENT_AUTH": "", "MONKEY": "", "KEY": "", "TOKEN_FILE": "", "MIRABASE_KEY_2": "",
+	} {
+		note := r.one(Options{Host: "cursor", KeyEnv: name, DryRun: true}).Note
+		if copied == "" && note != "" || copied != "" && !strings.Contains(note, fmt.Sprintf(`  export %s="$%s"`, copied, name)) {
+			t.Errorf("%s: %q", name, note)
+		}
+	}
+}
+
+// A repository's file gets the same entry and hint. When that file is left alone, the entry to add by hand has nothing
+// of what the file holds.
+func TestCursorProjectFile(t *testing.T) {
+	r := setup(t)
+	dir := filepath.Join(r.env.Cwd, ".cursor")
+	s := r.one(Options{Host: "cursor", Project: true})
+	if s.Status != Written || s.Note != "Cursor keeps a repository's server off until you select Enable.\n"+cursorNote || !strings.Contains(readFile(t, s.File), "${env:MIRABASE_AUTH}") {
+		t.Fatalf("%+v", s)
+	}
+	os.RemoveAll(dir)
+	elsewhere := filepath.Join(r.env.Home, "cursor")
+	os.MkdirAll(elsewhere, 0o755)
+	text := `{"mcpServers": {"mirabase": {"url": "https://api.mirabase.io/mcp/lean", "headers": {"X-Other": "private", "Authorization": "Bearer ${env:MIRABASE_API_KEY}"}}}}`
+	os.WriteFile(filepath.Join(elsewhere, "mcp.json"), []byte(text), 0o600)
+	if err := os.Symlink(elsewhere, dir); err != nil {
+		t.Skip(err)
+	}
+	s = r.one(Options{Host: "cursor", Project: true})
+	if s.Status != Manual || !strings.Contains(s.Note, "outside this directory") || !strings.HasSuffix(s.Note, "\n"+cursorNote) || readFile(t, s.File) != text {
+		t.Fatalf("%+v", s)
+	}
+	if !strings.Contains(s.Snippet, "${env:MIRABASE_AUTH}") || strings.Contains(s.Snippet, "private") {
+		t.Fatalf("snippet:\n%s", s.Snippet)
+	}
 }
 
 func TestNewFilesAndProjectFiles(t *testing.T) {

@@ -1055,13 +1055,13 @@ namespace MirabaseDev {
       `figures=true` keeps facts that carry a number; `topic` keeps the facts of one topic of the map and adds each
       fact's readable source `files` (an unknown topic, or one with no fact you can read, lists none). Items are paged with `cursor`, and whole items are left out to
       stay within `budget_tokens` (`truncated`). With `query` the items are found by meaning instead: this runs one
-      search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search, the
-      only case in which this call answers 402),
+      search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search),
       maps each hit to the facts it carries, its table, or else the passage itself (`type: "passage"`), and returns
-      them in retrieval order, not paged. `query` with `q`, `topic`, `cursor`, `sort` or `type=attention` is 422
-      `validation_error`; a `cursor` from another query is 422. A console session may list items but not use `query`
-      (403 `api_key_required`); its lists count against the plan's read rate. Only on deployments with the knowledge layer enabled; elsewhere 404. Needs
-      `knowledge:read` and a Space you can see.
+      them in retrieval order, not paged. Without `query` this call never answers 402. `query` with `q`, `topic`,
+      `cursor`, `sort` or `type=attention` is 422 `validation_error`; a `cursor` from another query is 422. A console
+      session may list items but not use `query` (403 `api_key_required`); its lists count against the plan's read rate.
+      Only on deployments with the knowledge layer enabled; elsewhere 404. Needs `knowledge:read` and a Space you can
+      see.
       """)
     @summary("List knowledge items")
     items(

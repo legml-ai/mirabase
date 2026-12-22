@@ -1,5 +1,5 @@
 // Generated: do not edit. Regenerate with pnpm -C sdk codegen
-// spec sha256 5c574303015d995181387b5b9a048d853511b350c656bcde4afac7439f62abbc
+// spec sha256 b761d0ab93d5ed8545e9bb7cea99938fa840bf8021507dd1b8ef1ffda612b43d
 // overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 import type { RawResponse, RequestOptions, SendOperation } from "../http.js";
 import type { components, operations as Ops } from "./schema.js";
@@ -726,7 +726,7 @@ export class DeveloperOperations {
   /**
    * The account's token balance, debt, rate tier and price sheet. Requires `tenant_admin`, `knowledge:manage` and a
    * key without Space or metadata restrictions (in the console: the team's owner or an admin); anything else is 403.
-   * Only on deployments that sell tokens; elsewhere 404.
+   * Only on deployments that sell prepaid tokens; elsewhere 404.
    * `GET /v2/billing/balance`
    */
   billingBalance(input: { headers?: NonNullable<Ops["Billing_balance"]["parameters"]["header"]> } = {}, options?: RequestOptions): Promise<Ops["Billing_balance"]["responses"][200]["content"]["application/json"]> {
@@ -736,7 +736,7 @@ export class DeveloperOperations {
   /**
    * The payment provider's credit note for one of the account's refunds, as a PDF download (`receipt_url` of a
    * `refund` ledger entry links it). Same access and errors as the invoice; 404 `not_found` for a refund that is not
-   * on this account's ledger. Only on deployments that sell tokens; elsewhere 404.
+   * on this account's ledger. Only on deployments that sell prepaid tokens; elsewhere 404.
    * `GET /v2/billing/refunds/{refund_id}/credit-note`
    */
   billingCreditNote(input: { pathParams: NonNullable<Ops["Billing_creditNote"]["parameters"]["path"]>; headers?: NonNullable<Ops["Billing_creditNote"]["parameters"]["header"]> }, options?: RequestOptions): Promise<RawResponse> {
@@ -748,7 +748,8 @@ export class DeveloperOperations {
    * purchase links it). The provider is the Merchant of Record: it issues the invoice and also emails it to the buyer.
    * Same access as the balance. 404 `not_found` for a payment that is not this account's paid purchase (whoever's it
    * is), 404 `receipt_not_available` when the provider has no invoice for it yet, 503 `payment_provider_unavailable`
-   * when the provider cannot be reached or does not return a PDF. Only on deployments that sell tokens; elsewhere 404.
+   * when the provider cannot be reached or does not return a PDF. Only on deployments that sell prepaid tokens;
+   * elsewhere 404.
    * `GET /v2/billing/payments/{payment_id}/invoice`
    */
   billingInvoice(input: { pathParams: NonNullable<Ops["Billing_invoice"]["parameters"]["path"]>; headers?: NonNullable<Ops["Billing_invoice"]["parameters"]["header"]> }, options?: RequestOptions): Promise<RawResponse> {
@@ -756,8 +757,8 @@ export class DeveloperOperations {
   }
 
   /**
-   * Every change of the balance, newest first. Same access as the balance. Only on deployments that sell tokens;
-   * elsewhere 404.
+   * Every change of the balance, newest first. Same access as the balance. Only on deployments that sell prepaid
+   * tokens; elsewhere 404.
    * `GET /v2/billing/ledger`
    */
   billingLedger(input: { query?: NonNullable<Ops["Billing_ledger"]["parameters"]["query"]>; headers?: NonNullable<Ops["Billing_ledger"]["parameters"]["header"]> } = {}, options?: RequestOptions): Promise<Ops["Billing_ledger"]["responses"][200]["content"]["application/json"]> {
@@ -1354,13 +1355,13 @@ export class DeveloperOperations {
    * `figures=true` keeps facts that carry a number; `topic` keeps the facts of one topic of the map and adds each
    * fact's readable source `files` (an unknown topic, or one with no fact you can read, lists none). Items are paged with `cursor`, and whole items are left out to
    * stay within `budget_tokens` (`truncated`). With `query` the items are found by meaning instead: this runs one
-   * search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search, the
-   * only case in which this call answers 402),
+   * search (`POST /v2/retrieval/search`: the same retrieval slot, limits and trace, and it is charged as a search),
    * maps each hit to the facts it carries, its table, or else the passage itself (`type: "passage"`), and returns
-   * them in retrieval order, not paged. `query` with `q`, `topic`, `cursor`, `sort` or `type=attention` is 422
-   * `validation_error`; a `cursor` from another query is 422. A console session may list items but not use `query`
-   * (403 `api_key_required`); its lists count against the plan's read rate. Only on deployments with the knowledge layer enabled; elsewhere 404. Needs
-   * `knowledge:read` and a Space you can see.
+   * them in retrieval order, not paged. Without `query` this call never answers 402. `query` with `q`, `topic`,
+   * `cursor`, `sort` or `type=attention` is 422 `validation_error`; a `cursor` from another query is 422. A console
+   * session may list items but not use `query` (403 `api_key_required`); its lists count against the plan's read rate.
+   * Only on deployments with the knowledge layer enabled; elsewhere 404. Needs `knowledge:read` and a Space you can
+   * see.
    * `GET /v2/spaces/{space_id}/knowledge/items`
    */
   knowledgeItems(input: { pathParams: NonNullable<Ops["Knowledge_items"]["parameters"]["path"]>; query?: NonNullable<Ops["Knowledge_items"]["parameters"]["query"]>; headers?: NonNullable<Ops["Knowledge_items"]["parameters"]["header"]> }, options?: RequestOptions): Promise<Ops["Knowledge_items"]["responses"][200]["content"]["application/json"]> {

@@ -53,7 +53,7 @@ export type CloudMcpToolCaller = McpToolCaller<CloudMcpToolName>
  */
 export type McpToolCatalog<Name extends string> = {
   /** `protocolVersion` has a value only when the catalog sets `negotiation`. */
-  readonly list: (auth: AuthContext, lanes: CloudApiLanes, protocolVersion?: string) => readonly unknown[]
+  readonly list: (auth: AuthContext, lanes: CloudApiLanes, protocolVersion?: string) => readonly unknown[] | Promise<readonly unknown[]>
   readonly definition: (name: string, lanes: CloudApiLanes) => { readonly name: Name; readonly requiredCapability: Capability } | undefined
   readonly allows: (auth: AuthContext, name: Name) => boolean
   /**
@@ -221,7 +221,7 @@ async function handleRpc<Name extends string>(
       return rpcSuccess(id, {})
     case "tools/list":
       return rpcSuccess(id, {
-        tools: catalog.list(auth, lanes, protocolVersion),
+        tools: await catalog.list(auth, lanes, protocolVersion),
         ...(catalog.advertisesInternalTools === true
           ? { _meta: { [INTERNAL_TOOLS_CAPABILITY]: await internalTools?.(auth) ?? [] } }
           : {}),

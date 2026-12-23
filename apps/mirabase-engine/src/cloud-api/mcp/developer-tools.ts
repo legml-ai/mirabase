@@ -35,6 +35,7 @@ import { getMcpPrompt, listMcpPrompts } from "./prompts.js"
 import { isSafePathSegment, pathSegment, UNSAFE_SEGMENT_MESSAGE, UnsafePathSegmentError } from "./path-segment.js"
 import { withRetrievalSlot } from "./retrieval-slot.js"
 import { pluginDeveloperMcpTools } from "./plugin-tools.js"
+import { worksForViewer, type ViewerCheck } from "./write-reach.js"
 
 /**
  * The `/mcp` tools of the developer API. The `mira.*` tools served with the developer API off use `/v1`, which does not exist on
@@ -1715,6 +1716,8 @@ export function availableDeveloperMcpTools(
   auth: AuthContext, lanes: CloudApiLanes, features: DeveloperMcpFeatures = NO_FEATURES, protocolVersion?: string,
   /** The toolsets asked for with `?toolsets=`; every toolset when omitted. */
   toolsets?: readonly DeveloperMcpToolset[],
+  /** The caller is a viewer in every Space it reaches (`isViewerOnly`): only what `worksForViewer` lets through is listed. */
+  viewerOnly = false,
 ) {
   const scoped = keyMetadataScope(auth) !== undefined
   const structured = mcpProtocolFeatures(protocolVersion).structuredOutput
@@ -1725,6 +1728,7 @@ export function availableDeveloperMcpTools(
     .filter((candidate) => toolsets === undefined || candidate.group === undefined || toolsets.includes(candidate.group))
     .filter((candidate) => servesLane(lanes, candidate.lane))
     .filter((candidate) => hasCapability(auth, candidate.requiredCapability))
+    .filter((candidate) => !viewerOnly || worksForViewer(candidate, auth))
     // Without an answer model the tool could only answer 503 `answer_not_configured`: do not invite the call.
     .filter((candidate) => features.answerUnavailable !== true || candidate.name !== "mira.answer")
     // A key with a metadata scope is shown only the tools that work; see `METADATA_SCOPE_MCP_TOOLS`. Unlisted tools can
@@ -1732,11 +1736,12 @@ export function availableDeveloperMcpTools(
     .filter((candidate) => !scoped || METADATA_SCOPE_MCP_TOOLS.includes(candidate.name))
     .map(listing)
   // Plugin tools (`plugin-tools.ts`) follow the built-in ones, whatever toolsets were asked for: the deployer added
-  // them, and they have their own token budget. The same lane and capability rules apply. A key with a metadata scope
+  // them, and they have their own token budget. The same lane, capability and viewer rules apply. A key with a metadata scope
   // is not shown them, because which `/v2` routes a plugin tool forwards to is not known here.
   const plugins = scoped ? [] : pluginTools()
     .filter((candidate) => servesLane(lanes, candidate.lane))
     .filter((candidate) => hasCapability(auth, candidate.requiredCapability))
+    .filter((candidate) => !viewerOnly || worksForViewer(candidate, auth))
     .map(listing)
   return plugins.length === 0 ? builtIn : [...builtIn, ...plugins]
 }
@@ -1819,9 +1824,11 @@ export function requestedToolsets(source: Request, features: Pick<DeveloperMcpFe
   return accepted.filter((name) => names.includes(name))
 }
 
-export function developerToolCatalog(features: DeveloperMcpFeatures, toolsets?: readonly DeveloperMcpToolset[], env: HintEnv = {}): McpToolCatalog<string> {
+export function developerToolCatalog(
+  features: DeveloperMcpFeatures, toolsets?: readonly DeveloperMcpToolset[], env: HintEnv = {}, viewerOnly: ViewerCheck = () => Promise.resolve(false),
+): McpToolCatalog<string> {
   return {
-    list: (auth, lanes, protocolVersion) => availableDeveloperMcpTools(auth, lanes, features, protocolVersion, toolsets),
+    list: async (auth, lanes, protocolVersion) => availableDeveloperMcpTools(auth, lanes, features, protocolVersion, toolsets, await viewerOnly(auth)),
     definition: (name, lanes) => developerMcpTool(name, lanes, features),
     // Delegation tokens are rejected at the transport, so every identity that reaches this point is one `/v2` accepts.
     allows: () => true,

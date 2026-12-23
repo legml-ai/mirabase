@@ -196,7 +196,13 @@ helper_start() {
   kc run "$HELPER" --restart=Never --image="$PG_IMAGE" --labels="app.kubernetes.io/instance=$RELEASE-ops" --overrides="$spec" >/dev/null
   kc wait --for=condition=Ready "pod/$HELPER" --timeout=5m >/dev/null || die "the helper pod $HELPER did not start: kubectl describe pod $HELPER --namespace $NAMESPACE"
 }
-helper_stop() { [ -z "$HELPER" ] || kc delete pod "$HELPER" --wait=false >/dev/null 2>&1 || true; HELPER=""; }
+# Waits until the pod is gone: when the connection breaks, a command in it goes on, and could still replace the data.
+helper_stop() {
+  local pod=$HELPER
+  HELPER=""
+  [ -z "$pod" ] || kc delete pod "$pod" --ignore-not-found --grace-period=1 --timeout=60s >/dev/null 2>&1 \
+    || warn "could not delete the pod $pod: before you go on, delete it by hand and wait until it is gone" >&2
+}
 
 # Without WebSockets (older clusters, some proxies), kubectl exits 0 when the connection to the pod breaks, whatever the
 # command did or still does. So in both directions the pod says "done" once its command has succeeded.
@@ -267,7 +273,7 @@ check_backup_role() {
   [ "$bypasses" = t ] || die "$BACKUP_ROLE: add it to the Secret $secret as MIRABASE_BACKUP_DATABASE_URL. Nothing was stopped or changed"
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
   kc exec "$HELPER" -- sh -c 'pg_dump --schema-only --no-password --dbname="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}" > /dev/null' \
-    || die "the role for backups may not read every table (above): GRANT pg_read_all_data to it (docs/self-hosting.md, \"Database roles\"). Nothing was stopped or changed"
+    || die "could not read the structure of every table (above). If a permission is missing, GRANT pg_read_all_data to the role for backups (docs/self-hosting.md, \"Database roles\"). Nothing was stopped or changed"
   helper_stop
 }
 

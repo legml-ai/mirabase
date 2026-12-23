@@ -88,7 +88,10 @@ case "$*" in
     record copy
     cat "$ARCHIVE"
     if [ "$FAULT" != broken-copy ]; then printf done; fi ;;
-  *"delete pod"*) record cleanup ;;
+  *"delete pod"*)
+    record cleanup
+    case "$*" in *"--wait=false"*) exit 1 ;; esac
+    [ "$FAULT" != stuck ] ;;
   *"create secret generic"*)
     for arg in "$@"; do
       case "$arg" in --from-file=*) file=${arg#*=}; echo "$6 ${file##*/} $(cat "$file")" >> "$TRACE.secrets" ;; esac
@@ -160,6 +163,7 @@ check() {
     storage|database|secrets|postsecret|vanished|broken-database|broken-extract)
       grep -q 'remain stopped.*backup/mirabase-k8s-before-restore-.*API 2, workers 3' "$dir/output" ;;
   esac
+  if [ "$fault" != stuck ] && grep -q 'could not delete the pod' "$dir/output"; then cat "$dir/output" >&2; exit 1; fi
   case "$fault" in
     secrets|postsecret) grep -q -- '--yes --no-reindex --secrets' "$dir/output" ;;
   esac
@@ -202,6 +206,8 @@ check broken-list 1 "$saved list cleanup $start" restore sample --yes
 check broken-defaults 1 "$saved list defaults cleanup $start" restore sample --yes
 check broken-database 1 "$saved list defaults database cleanup" restore sample --yes
 check broken-extract 1 "$saved list defaults database extract cleanup" restore sample --yes
+check stuck 0 "$saved $start" backup
+grep -q 'could not delete the pod mirabase-ops-' "$tmp/stuck-backup/output"
 check unnamed 1 "$stop $start" backup
 check unnamed 1 '' restore sample --yes
 check unclaimed 1 "$stop $start" backup

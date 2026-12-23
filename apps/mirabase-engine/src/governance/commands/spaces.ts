@@ -3,7 +3,8 @@ import { auditGovernance, type GovernanceTx, type LockedSpaces } from "./tx.js"
 
 /**
  * Space ownership. The rules this file owns (and nobody else may restate):
- * - an owner of active Spaces has exactly one active default (migration 0043, deferred to COMMIT);
+ * - an owner of active Spaces has exactly one active default (migration 0043, deferred to COMMIT); the hidden Space of
+ *   a person's account memories does not count as one (core migration `account-memory-default-space`);
  * - a default Space is never reassigned or un-defaulted (`collections_default_protected_ck`) except under the tenant
  *   teardown setting, which this file sets for one statement only and clears right after it succeeds. On failure the
  *   transaction is aborted and the transaction-local setting goes with it: no cleanup may run then, or its "current

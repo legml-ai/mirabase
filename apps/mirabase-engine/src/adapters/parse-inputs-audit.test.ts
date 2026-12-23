@@ -448,7 +448,169 @@ describe("email body", () => {
     }
   })
 
-  test.each(["From", "To", "Content-Type"])("a line with a colon that is no field above %s does not turn the MIME source into text", async (field) => {
+  // What the header repair of postal-mime 4 must not lose; `main` before the update read most of these.
+  const readMail = async (source: string | Uint8Array) => {
+    const parsed = await parseEmailFile({
+      bytes: typeof source === "string" ? encoder.encode(source) : source, filename: "m.eml", mime: "message/rfc822",
+    })
+    const attachments = (parsed.meta?.["attachments"] ?? []) as readonly { readonly filename: string }[]
+    return { ...parsed, files: attachments.map((item) => item.filename), notes: String(parsed.meta?.["downgrades"] ?? "") }
+  }
+  const PARTS = MAIL_SOURCE.slice(MAIL_SOURCE.indexOf("--M"))
+  const TYPE = 'Content-Type: multipart/mixed; boundary="M"\n'
+
+  test.each([
+    ["the boundary last", `From: a@example.com\nSubject: s\n${TYPE}${PARTS}`],
+    ["the subject last", `From: a@example.com\n${TYPE}Subject: s\n${PARTS}`],
+    ["the boundary on a line of its own", `From: a@example.com\nSubject: s\n${TYPE.replace("; ", ";\n")}${PARTS}`],
+    ["a line for old mail programs", `From: a@example.com\n${TYPE}Subject: s\nThis is a multi-part message in MIME format.\n${PARTS}`],
+  ])("a missing empty line above the first delimiter loses no part: %s", async (_name, source) => {
+    const parsed = await readMail(source)
+    expect(parsed.title).toBe("s")
+    expect(parsed.meta?.["from"]).toBe("a@example.com")
+    expect(parsed.content.endsWith("\n\nbody text,")).toBe(true)
+    expect(parsed.files).toEqual(["a.pdf"])
+  })
+
+  test.each([
+    ["base64", Buffer.from("the first text of the message").toString("base64")],
+    ["quoted-printable", "the first text of the message"],
+  ])("a missing empty line above a %s text loses neither the title nor the text", async (encoding, text) => {
+    const parsed = await readMail(`From: a@example.com\nContent-Transfer-Encoding: ${encoding}\nSubject: s\n${text}\n`)
+    expect(parsed.title).toBe("s")
+    expect(parsed.content.endsWith("\n\nthe first text of the message")).toBe(true)
+  })
+
+  test("a line of base64 without a digit or a small letter is no header either", async () => {
+    const parsed = await readMail(`From: a@example.com\nContent-Transfer-Encoding: base64\nSubject: s\n${"QUJD".repeat(19)}\n${"QUJD".repeat(3)}\n`)
+    expect(parsed.title).toBe("s")
+    expect(parsed.content.endsWith(`\n\n${"ABC".repeat(22)}`)).toBe(true)
+  })
+
+  test("a subject wrapped above base64 keeps its second line", async () => {
+    const parsed = await readMail("Content-Transfer-Encoding: base64\nSubject: notes on\ninternationalization\n\nYm9keSB0ZXh0")
+    expect(parsed.title).toBe("notes on internationalization")
+    expect(parsed.content.endsWith("\n\nbody text")).toBe(true)
+  })
+
+  test("two broken lines, one of them the last, do not turn the headers into text", async () => {
+    const parsed = await readMail("Received: from a.example\nby b.example with ESMTP id 1\nDate: Mon, 27 Jul 2026 09:15:00 +0000\n"
+      + "From: Jane <a@example.com>\nTo: b@example.com\nSubject: the budget for the\ncoming year\n\nbody text")
+    expect(parsed.title).toBe("the budget for the")
+    expect(parsed.meta).toMatchObject({ from: "Jane <a@example.com>", to: ["b@example.com"], date: "2026-07-27T09:15:00.000Z" })
+    expect(parsed.content).not.toContain("ESMTP")
+  })
+
+  test("quoted headers in a part without an empty line stay in its text", async () => {
+    const quoted = "Hello,\nFrom: c@example.com\nSubject: quoted\nthe rest"
+    const parsed = await readMail(`From: a@example.com\nSubject: s\n${TYPE}\n--M\nContent-Type: text/plain\n${quoted}\n--M--\n`)
+    expect(parsed.content.endsWith(quoted)).toBe(true)
+  })
+
+  test("a broken line above the fields of a quoted-printable text does not turn them into text", async () => {
+    const message = await readMail("Content-Transfer-Encoding: quoted-printable\nFrom: a@example.com\nSubject: the coming\nyear\nTo: b@example.com\nbody =3D text\n")
+    expect(message.title).toBe("the coming year")
+    expect(message.content.endsWith("\n\nbody = text")).toBe(true)
+    const part = await readMail(`From: a@example.com\nSubject: s\n${TYPE}\n--M\nContent-Description: the first\npart\n`
+      + "Content-Transfer-Encoding: quoted-printable\nbody =3D text\n--M--\n")
+    expect(part.content.endsWith("\n\nbody = text")).toBe(true)
+  })
+
+  test.each(["base64", "quoted-printable"])("a forwarded message encoded as %s is an attachment, and its source is not in the text", async (encoding) => {
+    const forwarded = "From: c@example.com\nReferences: <a@example.com>\n<b@example.com>\nSubject: f\n\ninner"
+    const body = encoding === "base64" ? Buffer.from(forwarded).toString("base64") : forwarded
+    const source = `From: a@example.com\nSubject: s\n${TYPE}\n--M\nContent-Type: text/plain\n\nbody text\n`
+      + `--M\nContent-Type: message/rfc822; name=f.eml\nContent-Transfer-Encoding: ${encoding}\n\n${body}\n--M--\n`
+    const parsed = await readMail(source)
+    expect(parsed.content.endsWith("\n\nbody text")).toBe(true)
+    expect(parsed.meta?.["attachments"]).toMatchObject([{ filename: "f.eml", bytes: forwarded.length }])
+  })
+
+  test("a line below a complete Content-* field does not change the boundary or a file name", async () => {
+    const parsed = await readMail(MAIL_SOURCE.replace(TYPE, `${TYPE.replaceAll('"', "")}scanned by gateway\nTo: b@example.com\n`)
+      .replace("name=a.pdf\n", "name=a.pdf\nscanned by gateway\n"))
+    expect(parsed.meta?.["to"]).toEqual(["b@example.com"])
+    expect(parsed.content).toContain("body text,")
+    expect(parsed.files).toEqual(["a.pdf"])
+  })
+
+  test("a nested multipart with the boundary of the outer one does not end it", async () => {
+    const parsed = await readMail(`From: a@example.com\nSubject: s\n${TYPE}\n--M\n${TYPE.replace("mixed", "alternative")}\n`
+      + "--M\nContent-Type: text/plain\n\nbody text,\n--M--\n--M\nContent-Type: application/pdf; name=b.pdf\n\nx\n--M--\n")
+    expect(parsed.content.endsWith("\n\nbody text,")).toBe(true)
+    expect(parsed.files).toEqual(["b.pdf"])
+  })
+
+  test("a boundary in the form of RFC 2231 is not replaced by a guess", async () => {
+    const parsed = await readMail('From: a@example.com\nSubject: s\nContent-Type: multipart/mixed; boundary*0="ab"; boundary*1="cd"\n\n'
+      + "--zz\nContent-Type: x\n\n--abcd\nContent-Type: text/plain\n\nbody text\n--abcd--\n")
+    expect(parsed.content.endsWith("\n\nbody text")).toBe(true)
+  })
+
+  test("text that quotes the delimiter of a closed multipart is kept unchanged", async () => {
+    const quoted = "--I\nContent-Type: text/plain;\ncharset=x\nX-Scan Result: clean\n\ntwo"
+    const parsed = await readMail(`From: a@example.com\nSubject: s\n${TYPE}\n--M\nContent-Type: multipart/mixed; boundary=I\n\n`
+      + `--I\nContent-Type: text/plain\n\none\n--I--\n--M\nContent-Type: text/plain\n\n${quoted}\n--M--\n`)
+    expect(parsed.content.endsWith(quoted)).toBe(true)
+  })
+
+  test("a charset is declared in the headers and not in text that quotes a Content-Type", async () => {
+    const parsed = await readMail(eml("From: a@example.com\nSubject: s\nContent-Type: text/plain\n\n", gbk("本月报销请于周五前提交。\nContent-Type: text/plain\nend")))
+    expect(parsed.content.endsWith("本月报销请于周五前提交。\nContent-Type: text/plain\nend")).toBe(true)
+  })
+
+  test.each([
+    ["the header", "text/plain; charset=iso-2022-kr", "Hello Mr Kim"],
+    ["a quoted header value", 'text/plain; charset="HZ-GB-2312"', "Hello Mr Kim"],
+    ["a <meta> tag", "text/html", "<html><head><meta charset=iso-2022-kr></head><body><p>Hello Mr Kim</p></body></html>"],
+  ])("a charset that cannot be decoded, named in %s, costs no ASCII text and is recorded", async (_name, type, body) => {
+    const parsed = await readMail(`From: a@example.com\nSubject: Invoice =?iso-2022-kr?Q?2026?=\nContent-Type: ${type}\n\n${body}`)
+    expect(parsed.title).toBe("Invoice 2026")
+    expect(parsed.content.endsWith("\n\nHello Mr Kim")).toBe(true)
+    expect(parsed.notes).toContain("charset that cannot be decoded")
+  })
+
+  test.each([
+    ["headers", 300, "X-Header: v\n".repeat(120)],
+    ["parts", 10_500, ""],
+    ["recipients", 100, `To: ${"b@example.com, ".repeat(110)}c@example.com\n`],
+  ])("a digest with many %s is read", async (_name, count, fields) => {
+    const messages = Array.from({ length: count }, (_, at) => `--M\n\nSubject: m${String(at)}\n${fields}\ntext ${String(at)}.\n`)
+    const parsed = await readMail(`From: a@example.com\nSubject: s\n${TYPE.replace("mixed", "digest")}\n${messages.join("")}--M--\n`)
+    expect(parsed.title).toBe("s")
+    expect(parsed.content).toContain(`text ${String(count - 1)}.`)
+    expect(parsed.content).not.toContain("X-Header")
+  })
+
+  test("a folded subject, name or file name is one line", async () => {
+    const parsed = await readMail(MAIL_SOURCE.replace("From: a@", 'From: "Jane\n\tDoe" <a@').replace("example.com\n", "example.com>\n")
+      .replace("Subject: s", "Subject: the\r\n\tcoming  year").replace("name=a.pdf", 'name="long\n\tname.pdf"'))
+    expect(parsed.title).toBe("the coming year")
+    expect(parsed.meta?.["from"]).toBe("Jane Doe <a@example.com>")
+    expect(parsed.files).toEqual(["long name.pdf"])
+  })
+
+  test("a sender whose domain holds a Unicode space is not shown with the address cut off there", async () => {
+    const parsed = await readMail("From: Jane <jane@a.example\u00A0.b.example>\nSubject: s\n\nbody text")
+    expect(parsed.meta?.["from"]).toBe("Jane <jane@a.example .b.example>")
+  })
+
+  test("a byte order mark or a >From line above one field in a forwarded message keeps that field", async () => {
+    for (const start of ["\uFEFF", ">From c@example.com Mon Jul 27 09:15:00 2026\n"]) {
+      const parsed = await readMail(`From: a@example.com\nSubject: s\n${TYPE}\n--M\nContent-Type: message/rfc822\n\n${start}From: c@example.com\n\ninner\n--M--\n`)
+      expect(parsed.content).toMatch(/From:\s+c@example\.com/u)
+      expect(parsed.content).not.toContain("Mon Jul 27")
+    }
+  })
+
+  test.each(["utf16le", "swapped"])("UTF-16 without a byte order mark is read: %s", async (order) => {
+    const bytes = Buffer.from(MAIL_SOURCE, "utf16le")
+    const parsed = await readMail(order === "swapped" ? bytes.swap16() : bytes)
+    expect(parsed.title).toBe("s")
+    expect(parsed.files).toEqual(["a.pdf"])
+  })
+
+  test.each(["From", "MIME-Version", "Content-Type"])("a line with a colon that is no field above %s does not turn the MIME source into text", async (field) => {
     const source = MAIL_SOURCE.replaceAll(new RegExp(`^${field}:`, "gmu"), "X-Scan Result: clean\n$&")
     const parsed = await parseEmailFile({ bytes: encoder.encode(source), filename: "m.eml", mime: "message/rfc822" })
     expect(parsed.title).toBe("s")

@@ -502,9 +502,12 @@ describe("email body", () => {
     `charset=" ${name} "`, `charset="${name}"`, `charset=${name.toUpperCase()}`, `format=fixed;\n\tcharset=" ${name} "`,
   ]))("a charset that cannot be decoded, spelled %j, costs no ASCII text and is recorded", async (parameter) => {
     for (const [type, body] of [["plain", "Hello Mr Kim"], ["html", "<p>Hello Mr Kim</p>"]] as const) {
-      const parsed = await readMail(`From: a@example.com\nSubject: s\nContent-Type: text/${type}; ${parameter}\n\n${body}`)
-      expect(parsed.content.endsWith("\n\nHello Mr Kim")).toBe(true)
-      expect(parsed.notes).toContain("charset that cannot be decoded")
+      const source = `From: a@example.com\nSubject: s\nContent-Type: text/${type}; ${parameter}\n\n${body}`
+      for (const message of [source, source.replaceAll("\n", "\r\n")]) {
+        const parsed = await readMail(message)
+        expect(parsed.content.endsWith("\n\nHello Mr Kim")).toBe(true)
+        expect(parsed.notes).toContain("charset that cannot be decoded")
+      }
     }
   })
 
@@ -585,6 +588,53 @@ describe("email body", () => {
     const parsed = await readMail('From: a@example.com\nSubject: s\nContent-Type: multipart/mixed; boundary*0="ab"; boundary*1="cd"\n\n'
       + "--zz\nContent-Type: x\n\n--abcd\nContent-Type: text/plain\n\nbody text\n--abcd--\n")
     expect(parsed.content.endsWith("\n\nbody text")).toBe(true)
+  })
+
+  test.each([
+    ["an escaped quote", String.raw`boundary="a\"b"`, 'a"b'],
+    ["the form of RFC 2231", "boundary*=us-ascii''a%3Db", "a=b"],
+    ["sections of RFC 2231 in the wrong order", 'boundary*1="b"; boundary*0="a"', "ab"],
+    ["no closing quote", 'boundary="ab', "ab"],
+    ["a letter that is not ASCII", 'boundary="é"', "é"],
+  ])("the header of every part is found when the boundary has %s", async (_name, parameter, boundary) => {
+    const parsed = await readMail(`From: a@example.com\nSubject: s\nContent-Type: multipart/mixed; ${parameter}\n\n--${boundary}\n`
+      + `Content-Type: text/plain; charset=iso-2022-kr\n\nHello Mr Kim\n--${boundary}\nContent-Type: application/pdf; name=b.pdf\n\nx\n--${boundary}--\n`)
+    expect(parsed.content.endsWith("\n\nHello Mr Kim")).toBe(true)
+    expect(parsed.files).toEqual(["b.pdf"])
+  })
+
+  test("a nested multipart may use the outer boundary with an escaped quote in it", async () => {
+    const type = String.raw`Content-Type: multipart/mixed; boundary="a\"b"`
+    const parsed = await readMail(`From: a@example.com\nSubject: s\n${type}\n\n--a"b\n${type}\n\n--a"b\nContent-Type: text/plain\n\nbody text\n--a"b--\n`
+      + '--a"b\nContent-Type: application/pdf; name=b.pdf\n\nx\n--a"b--\n')
+    expect(parsed.content.endsWith("\n\nbody text")).toBe(true)
+    expect(parsed.files).toEqual(["b.pdf"])
+  })
+
+  test("a file name in a charset that cannot be decoded keeps its ASCII text", async () => {
+    const parsed = await readMail(`From: a@example.com\nSubject: s\n${TYPE}\n--M\nContent-Type: text/plain\n\nbody text\n--M\n`
+      + "Content-Type: application/pdf\nContent-Disposition: attachment;\n filename*=iso-2022-kr''report%202026.pdf\n\nx\n--M--\n")
+    expect(parsed.files).toEqual(["report 2026.pdf"])
+  })
+
+  test.each(["unicode", "csUnicode", "ucs-2", "iso-10646-ucs-2", "unicodeFEFF", "unicodeFFFE"])("UTF-16 text under the charset name %s is read", async (name) => {
+    const encode = (text: string): string => {
+      const bytes = Buffer.from(text, "utf16le")
+      return (name === "unicodeFFFE" ? bytes.swap16() : bytes).toString("base64")
+    }
+    const parsed = await readMail(`From: a@example.com\nSubject: =?${name}?B?${encode("会议 notes")}?=\nContent-Type: text/plain;\n charset="${name}"\n`
+      + `Content-Transfer-Encoding: base64\n\n${encode("会议 body text")}\n`)
+    expect(parsed.title).toBe("会议 notes")
+    expect(parsed.content.endsWith("\n\n会议 body text")).toBe(true)
+    const ascii = await readMail(`From: a@example.com\nSubject: =?${name}?Q?notes?=\nContent-Type: text/plain; charset=${name}\n\nbody text\n`)
+    expect(ascii.title).toBe("notes")
+    expect(ascii.content.endsWith("\n\nbody text")).toBe(true)
+  })
+
+  test("the text of a message forwarded 50 times is read", async () => {
+    const parsed = await readMail(`${"From: a@example.com\nSubject: s\nContent-Type: message/rfc822\n\n".repeat(50)}Subject: first\n\nbody text\n`)
+    expect(parsed.content).toContain("body text")
+    expect(parsed.files).toEqual([])
   })
 
   test("text that quotes the delimiter of a closed multipart is kept unchanged", async () => {

@@ -75,7 +75,9 @@ const QUOTED_PRINTABLE_FIELD = /^content-transfer-encoding[ \t]*:[ \t]*quoted-pr
 const BASE64_LINE = /^(?=.{8})(?=.*(?:[a-z][A-Z]|[0-9+/=])|.{40})(?:[A-Za-z0-9+/]{4})+(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?\s*$/u
 // The fields whose value is complete unless it ends in `;` or inside quotes.
 const PARAMETER_FIELD = /^content-(?:type|disposition|transfer-encoding)[ \t]*:/iu
-const BOUNDARY = /;\s*boundary\s*=\s*(?:"([^"]*)"|([^\s;]+))/iu
+const BOUNDARY = /;\s*boundary\s*=\s*(?:"([^"\\]*(?:\\.[^"\\]*)*)"|([^\s;]+))/iu
+// `boundary*=us-ascii''abc` and `boundary*0=ab; boundary*1=c` (RFC 2231).
+const BOUNDARY_SECTION = /;\s*boundary\*(\d*)\*?\s*=\s*(?:"([^"]*)"|([^\s;]+))/giu
 // A forwarded message with one of these is an attachment, which is not read.
 const ENCODED_OR_ATTACHED = /^content-(?:transfer-encoding:[ \t]*(?:base64|quoted-printable)|disposition:[ \t]*attachment)/iu
 // postal-mime decodes a text in one of these charsets, English words included, to a single U+FFFD.
@@ -84,13 +86,29 @@ const UNREADABLE_CHARSET_IN_WORD = new RegExp(`(=\\?)${UNREADABLE_CHARSET}`, "gi
 // `charset=" iso-2022-kr "` and `charset*=us-ascii'en'iso-2022-kr` (RFC 2231) name it, too.
 const UNREADABLE_CHARSET_IN_TYPE =
   new RegExp(`(\\bcharset\\s*(?:\\*0?\\*?\\s*)?=[\\s"']*(?:[^\\s"';=]{0,64}'[^\\s"';=]{0,64}')?)${UNREADABLE_CHARSET}`, "giu")
-const CONTENT_TYPE_FIELD = /^content-type:.*(?:\n[ \t].*)*/gimu
+// `filename*=iso-2022-kr''report.pdf` (RFC 2231).
+const UNREADABLE_CHARSET_OF_PARAMETER = new RegExp(`(\\*\\s*=\\s*"?)${UNREADABLE_CHARSET}(?=')`, "giu")
+// Names of UTF-16 that postal-mime 4 does not know. It reads the text as single bytes with a NUL between the letters.
+const UTF16_NAME = "((?:cs)?unicode|unicodefeff|unicodefffe|iso-10646-ucs-2|ucs-2)"
+const UTF16_IN_TYPE = new RegExp(`(\\bcharset\\s*=[\\s"']*)${UTF16_NAME}(?![\\w-])`, "giu")
+const UTF16_IN_WORD = new RegExp(`(=\\?)${UTF16_NAME}(\\?[bq]\\?)([^?\\s]*)`, "giu")
+const CONTENT_TYPE_FIELD = /^content-type:[^\n]*(?:\n[ \t][^\n]*)*/gimu
+const PARAMETERS_FIELD = /^content-(?:type|disposition):[^\n]*(?:\n[ \t][^\n]*)*/gimu
 const CHARSET_PARAMETER = /charset\s*(?:\*\d*\*?\s*)?=/iu
 const UNREADABLE_CHARSET_IN_META = new RegExp(`<meta\\b[^<>]*\\bcharset\\s*=["'\\s]*${UNREADABLE_CHARSET}`, "iu")
 // postal-mime refuses a message with more header bytes, of which every line counts for 64, more parts or more addresses
 // in forwarded messages. Its own limits (2 MiB, 10,000 and 10,000) are for the whole message, which a list digest of a
 // few hundred kilobytes exceeds; the time and the memory of a parse are bounded by the extraction pool.
 const LIMITS = { maxHeadersSize: MAX_EMAIL_BYTES, maxPartCount: 100_000, maxForwardedAddresses: 500_000 }
+
+/**
+ * Reads a message with LIMITS. A forward inside more than 10 others is an attachment to postal-mime, which is not read,
+ * because each level keeps a copy of what is below it. A small message may nest deeper for the same amount of memory.
+ */
+function parseMessage(bytes: Uint8Array): Promise<Email> {
+  const depth = Math.floor(10 * MAX_EMAIL_BYTES / Math.max(bytes.byteLength, 1))
+  return PostalMime.parse(bytes, { ...LIMITS, maxRfc822NestingDepth: Math.min(100, Math.max(10, depth)) })
+}
 
 /**
  * A file saved as UTF-16 is converted to UTF-8, because postal-mime reads single bytes. Without a byte order mark, the
@@ -115,7 +133,11 @@ function withIntactUtf8(line: string): string {
 /** The boundary that a multipart type names, or undefined. */
 function namedBoundary(type: string): string | undefined {
   const named = BOUNDARY.exec(type)
-  return (named?.[1] ?? named?.[2])?.trimEnd()
+  if (named !== null) return (named[1]?.replace(/\\(.)/gu, "$1") ?? named[2]?.replace(/^"/u, ""))?.trimEnd()
+  const sections = [...type.slice(0, 4096).matchAll(BOUNDARY_SECTION)].sort((a, b) => Number(a[1]) - Number(b[1]))
+  if (sections.length === 0) return undefined
+  return sections.map((section) => section[2] ?? section[3] ?? "").join("").replace(/^[\w-]*'[\w-]*'/u, "")
+    .replace(/%([\dA-F]{2})/giu, (_encoded, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))).trimEnd()
 }
 
 /** Whether an HTML text names a charset in a <meta> tag that is not UTF-8 or UTF-16; postal-mime reads its first 1,024 bytes. */
@@ -127,10 +149,30 @@ function namesCharsetInMeta(body: string): boolean {
 function startOfText(headers: string, source: string): string {
   const body = source.replace(/^\r*\n/u, "")
   const has = (field: RegExp): boolean => headers.split("\n").some((line) => field.test(line))
-  if (has(BASE64_FIELD)) return Buffer.from(body, "base64").toString("latin1").slice(0, 1024)
-  if (!has(QUOTED_PRINTABLE_FIELD)) return body.slice(0, 1024)
-  return body.replace(/=[ \t]*\r*\n/gu, "")
-    .replace(/=([\dA-F]{2})/giu, (_encoded, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))).slice(0, 1024)
+  const encoding = has(BASE64_FIELD) ? "b" : has(QUOTED_PRINTABLE_FIELD) ? "q" : ""
+  return decodedBytes(encoding, body).slice(0, 1024)
+}
+
+/** `text` without its base64 ("b") or quoted-printable ("q") encoding, one character for each byte. */
+function decodedBytes(encoding: string, text: string): string {
+  if (encoding === "b") return Buffer.from(text, "base64").toString("latin1")
+  if (encoding !== "q") return text
+  return text.replace(/=[ \t]*\r*\n/gu, "")
+    .replace(/=([\dA-F]{2})/giu, (_encoded, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
+}
+
+/** The name by which postal-mime knows an encoding of UTF16_NAME. A byte order mark decides the order in `utf-16`. */
+function knownUtf16(name: string): string {
+  return name.toLowerCase() === "unicodefffe" ? "utf-16be" : "utf-16"
+}
+
+/** The block with names of UTF-16 that postal-mime knows, where the text really is UTF-16. */
+function withKnownUtf16(headers: string, body: string): string {
+  const known = headers.replace(UTF16_IN_WORD, (word, start: string, name: string, encoding: string, text: string) =>
+    decodedBytes(encoding[1]?.toLowerCase() ?? "", text).includes("\0") ? `${start}${knownUtf16(name)}${encoding}${text}` : word)
+  const named = known.replace(CONTENT_TYPE_FIELD, (field) =>
+    field.replace(UTF16_IN_TYPE, (_parameter, start: string, name: string) => `${start}${knownUtf16(name)}`))
+  return named !== known && startOfText(headers, body).includes("\0") ? named : known
 }
 
 type HeaderBlock = {
@@ -222,8 +264,7 @@ function readableHeaders(lines: string[], defaultType: string, body: string): He
   let boundary: string | undefined
   if (/^multipart\//iu.test(type)) {
     boundary = namedBoundary(type)
-    // `boundary*=` and `boundary*0=` name one, too; postal-mime reads it.
-    if (boundary === undefined && !/;\s*boundary\*/iu.test(type)) {
+    if (boundary === undefined) {
       boundary = /(?:^|\n)--([^"\r\n]+)\r*\n(?=content-)/iu.exec(body.slice(0, 1024))?.[1]?.trimEnd()
       if (boundary !== undefined) headers.splice(from, to - from, `Content-Type: ${type}; boundary="${boundary}"\n`)
     }
@@ -248,8 +289,8 @@ function withParameter(headers: string, parameter: string): string {
  * Walks over the header blocks of a message: its own, those of its parts and those of the messages forwarded in it.
  * `change` returns the block to write. Everything between the blocks stays as it is, except for the delimiters of a
  * nested multipart that has the boundary of an open one. postal-mime would close the outer one with them and drop what
- * follows, so the nested multipart gets a boundary of its own. Undefined when the message has more headers than postal-mime
- * reads.
+ * follows, so the nested multipart gets a boundary of its own. So does a multipart whose boundary is not ASCII, which
+ * postal-mime would show as text. Undefined when the message has more headers than postal-mime reads.
  */
 function rewriteHeaders(
   source: string, change: (block: HeaderBlock, body: string, isFirst: boolean) => string,
@@ -296,8 +337,9 @@ function rewriteHeaders(
     if (block.boundary !== undefined) {
       const value = `--${block.boundary}`
       const same = open.get(value) ?? []
-      const delimiter = same.length === 0 ? value : `${value}=${String(blocks)}`
-      if (delimiter !== value) headers = withParameter(headers, `boundary="${delimiter.slice(2)}"`)
+      const isKept = same.length === 0 && /^[\0-\u007F]*$/u.test(value)
+      const delimiter = isKept ? value : `${value.replace(/[^\0-\u007F]/gu, "_")}=${String(blocks)}`
+      if (delimiter !== value) headers = withParameter(headers, `boundary="${delimiter.slice(2).replace(/["\\]/gu, "\\$&")}"`)
       same.push({ delimiter, partType: /^multipart\/digest/iu.test(block.type) ? "message/rfc822" : "text/plain" })
       open.set(value, same)
     }
@@ -346,11 +388,12 @@ function withReadableHeaders(bytes: Uint8Array): { readonly bytes: Uint8Array; r
   const repaired = rewriteHeaders(source, (block, body) => {
     let headers = block.headers.replace(UNREADABLE_CHARSET_IN_WORD, "$1us-ascii")
       .replace(CONTENT_TYPE_FIELD, (field) => field.replace(UNREADABLE_CHARSET_IN_TYPE, "$1us-ascii"))
+      .replace(PARAMETERS_FIELD, (field) => field.replace(UNREADABLE_CHARSET_OF_PARAMETER, "$1us-ascii"))
     if (/^text\/html/iu.test(block.type) && !CHARSET_PARAMETER.test(block.type) && UNREADABLE_CHARSET_IN_META.test(startOfText(block.headers, body))) {
       headers = withParameter(headers, "charset=us-ascii")
     }
     if (headers !== block.headers) unreadableCharset = true
-    return headers
+    return withKnownUtf16(headers, body)
   })
   if (repaired === undefined || repaired === source) return { bytes, unreadableCharset: false }
   return { bytes: Uint8Array.from(Buffer.from(repaired, "latin1")), unreadableCharset }
@@ -395,12 +438,12 @@ async function withGuessedBodyCharset(
   }
   const asUtf8 = withDeclaredCharset(bytes, "utf-8")
   if (asUtf8 === undefined) return undefined
-  const utf8 = await PostalMime.parse(asUtf8, LIMITS)
+  const utf8 = await parseMessage(asUtf8)
   if (charset === undefined) {
     if (replacementCharacters(utf8) <= replacementCharacters(email)) return undefined
     return { email: utf8, note: "body declares no charset and no known encoding fits; decoded as utf-8, invalid bytes replaced" }
   }
-  const guessed = await PostalMime.parse(withDeclaredCharset(bytes, charset) ?? bytes, LIMITS)
+  const guessed = await parseMessage(withDeclaredCharset(bytes, charset) ?? bytes)
   if (replacementCharacters(guessed) >= replacementCharacters(utf8)) return undefined
   return { email: guessed, note: `body declares no charset; decoded as ${charset} (sniffed, not declared)` }
 }
@@ -492,7 +535,7 @@ export async function parseEmailFile(file: FilePayload): Promise<ParsedDocument>
     if (unreadableCharset) {
       downgrades.push("the email names a charset that cannot be decoded (iso-2022-kr, iso-2022-cn or hz-gb-2312); only its ASCII text is readable")
     }
-    email = await PostalMime.parse(bytes, LIMITS)
+    email = await parseMessage(bytes)
     const guessed = await withGuessedBodyCharset(email, bytes, file.filename)
     if (guessed !== undefined) {
       email = guessed.email

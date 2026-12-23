@@ -168,7 +168,8 @@ A release published while the repository has immutable releases on also carries 
 2. Tag only after CI is green on that commit of `main`. `verify` waits up to 45 minutes for a CI run that is still
    going, but refuses a commit whose CI runs have all ended without passing. A commit on `main` whose subject starts
    with `chore(release)` (step 1) gets a CI run of its own, which no later push cancels or replaces; of other commits
-   that reach `main` while a run is going, only the newest gets one. If the run was cancelled or failed for a reason
+   that reach `main` while a run is going, only the newest gets one. A commit with another subject may have had its
+   waiting run replaced: re-run it when no other run on `main` is going. If the run was cancelled or failed for a reason
    outside the commit (a runner, the network), open it and use "Re-run all jobs" (a job that got no runner starts again
    by itself, at most twice: `retry-lost-jobs.yml`); if the tag is already pushed and `verify` failed on it, re-run the
    release's failed jobs once CI is green.

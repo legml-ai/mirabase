@@ -47,13 +47,15 @@ jobs:
               return core.info('Someone started the run again already.')
             }
             // This run would cancel a newer one for the same pull request or branch, or on main take the place of the one
-            // that waits. Only a release commit has a group of its own (ci.yml, `concurrency`).
+            // that waits; a newer run that has ended loses nothing there. Only a release commit has a group of its own
+            // (ci.yml, `concurrency`).
             if (run.event !== 'push' || !run.head_commit?.message.startsWith('chore(release)')) {
               const { data } = await github.rest.actions.listWorkflowRuns({
                 owner, repo, workflow_id: run.workflow_id, event: run.event, branch: run.head_branch, per_page: 100,
               })
               const newer = data.workflow_runs.some(
-                (other) => other.run_number > run.run_number && other.head_repository?.id === run.head_repository?.id,
+                (other) => other.run_number > run.run_number && other.head_repository?.id === run.head_repository?.id &&
+                  (run.event !== 'push' || other.status !== 'completed'),
               )
               if (newer) return core.info('A newer run has taken its place.')
             }

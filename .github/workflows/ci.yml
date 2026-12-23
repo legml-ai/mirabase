@@ -309,8 +309,8 @@ jobs:
         run: go test -run='^$' -fuzz='^FuzzEncodeComponent$' -fuzztime=2000x -parallel=1 .
 
   # Whether the macOS job below has something new to test: macOS runners are few, so a run asks for one only when a file
-  # that job reads (the script lists them) differs from a tested commit: a pull request's base, or the last commit of
-  # main whose run passed. A run started by hand and any doubt run it.
+  # that job reads (the script lists them) has changed: in a pull request since its base, on main since the last commit
+  # whose run passed. A run started by hand and any doubt run it.
   cli-release-changed:
     name: Does the change need the macOS build of the CLI?
     runs-on: ubuntu-latest
@@ -329,7 +329,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }} # a pull request needs only git
         run: node scripts/quality/cli-release-needed.mjs >>"$GITHUB_OUTPUT"
 
   # GoReleaser with the release's configuration, without uploading anything, on macOS: the before hooks run the CLI's

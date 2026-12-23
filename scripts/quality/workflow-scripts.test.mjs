@@ -199,7 +199,12 @@ test('retry-lost-jobs: a newer run, or someone who started this one again, goes 
   // On main the run would take the place of the newer one that waits, except for a release commit (ci.yml, `concurrency`).
   const pushed = (message) => ciRun({ event: 'push', head_branch: 'main', head_commit: { message } })
   assert.deepEqual(await retry([lost(2)], pushed('fix: a typo (#8)')), again(2))
-  assert.deepEqual(await withNewer(pushed('fix: a typo (#8)')), [])
-  assert.deepEqual(await withNewer(pushed('chore(release): 0.12.0 (#9)')), again(2))
+  for (const status of ['pending', 'queued', 'in_progress']) {
+    assert.deepEqual(await withNewer(pushed('fix: a typo (#8)'), { status }), [], status)
+  }
+  // A newer run on main that has ended cannot be replaced. On a pull request it still counts: its commit is the newer one.
+  assert.deepEqual(await withNewer(pushed('fix: a typo (#8)'), { status: 'completed' }), again(2))
+  assert.deepEqual(await withNewer(ciRun(), { status: 'completed' }), [])
+  assert.deepEqual(await withNewer(pushed('chore(release): 0.12.0 (#9)'), { status: 'pending' }), again(2))
   assert.deepEqual(await withNewer(ciRun({ head_commit: { message: 'chore(release): 0.12.0' } })), [])
 })

@@ -11,7 +11,7 @@ import { processOneJob, processUntilIdle } from "../ingest.js"
 import { claimNextJob, createWorkerId, failLeasedJob, reclaimExpiredJobs } from "../jobs/fencing.js"
 import { PermanentProcessingError, ProviderUnavailableError } from "../processing-contracts.js"
 import { cancelVersionProcessing } from "../processing/cancel-processing.js"
-import { freshKey, freshTextBranch, settledFreshHits, type FreshTextHit } from "../recall/fresh-text.js"
+import { FAILED_LEAD_MAX, freshKey, freshTextBranch, settledFreshHits, type FreshTextHit } from "../recall/fresh-text.js"
 import { createMirabaseTenantLifecyclePort } from "../tenancy/tenant-lifecycle.js"
 import type { CandidateFilter } from "../recall/recall-scope.js"
 import { trackSettled, waitUntil } from "../testing/concurrency.js"
@@ -424,6 +424,71 @@ describe("indexing that fails for good", () => {
     expect(await search(WORD, { mode: { base: "acl", allowedSpaceIds: [OTHER_SPACE] } })).toEqual([])
     const narrowed = await fixture.seedKey({ principalId: "principal-alice", allowedSpaceIds: [OTHER_SPACE] })
     expect(await searchApi(WORD, narrowed.token)).toEqual([])
+  })
+
+  async function context(task: string): Promise<readonly Hit[]> {
+    const response = await app.request("/v2/retrieval/context", {
+      method: "POST", headers: keyHeaders(admin.token), body: JSON.stringify({ task, tier: "fast" }),
+    })
+    expect(response.status, await response.clone().text()).toBe(200)
+    return ((await response.json()) as { items: readonly Hit[] }).items
+  }
+
+  test("many failed files do not push out the indexed one, and a just-written one stays first", async () => {
+    const indexed = await files.write("/good.md", `${WORD} 的正式说明\n`)
+    await exhaust()
+    const outage = embeddingFails(DOWN)
+    for (let index = 0; index < 12; index += 1) await files.write(`/bad-${String(index)}.md`, `顺带提到 ${WORD} 第 ${String(index)} 次\n`)
+    await exhaust()
+    outage.mockRestore()
+
+    const hits = await searchApi(WORD)
+    expect(hits.slice(0, 4).map((hit) => hit.index_failed === true)).toEqual([true, true, true, false])
+    expect(hits[3]?.entry_id).toBe(indexed.entry.id)
+    // The others are still found, after it.
+    expect(hits.filter((hit) => hit.index_failed === true).length).toBeGreaterThan(FAILED_LEAD_MAX)
+    const items = await context(WORD)
+    expect(items.findIndex((item) => item.entry_id === indexed.entry.id)).toBe(FAILED_LEAD_MAX)
+    expect(items.filter((item) => item.index_failed === true).length).toBeGreaterThan(FAILED_LEAD_MAX)
+
+    // Weaker by words than every failed file, and still the first one the buffer returns.
+    const now = await files.write("/now.md", `${"别的内容 ".repeat(200)}${WORD}\n`)
+    expect((await search(WORD))[0]?.entryId).toBe(now.entry.id)
+    expect((await context(WORD)).map((item) => item.entry_id)).toContain(now.entry.id)
+  })
+
+  test("a failed file is not fresh tail: it is packed only when it covers the task", async () => {
+    const write = await files.write("/notes/desk.md", "工位搬到五楼西区靠窗了\n")
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    outage.mockRestore()
+    expect((await context("我现在的工位在哪")).map((item) => item.entry_id)).not.toContain(write.entry.id)
+    expect((await context("工位搬到五楼西区")).map((item) => item.entry_id)).toContain(write.entry.id)
+  })
+
+  test("a failed version that is no longer the latest is not served, even when its row is still there", async () => {
+    const old = await files.write("/a.md", `旧内容 ${WORD}\n`)
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    outage.mockRestore()
+    const row = (await fixture.admin.query<{ text: string; fts: string }>("SELECT text, fts::text FROM entry_fresh_text WHERE version_id = $1", [old.version_id])).rows[0]
+    await files.write("/a.md", "新内容，没有那个词\n")
+    await fixture.admin.query("UPDATE entry_fresh_text SET version_id = $1, text = $2, fts = $3::tsvector WHERE entry_id = $4", [old.version_id, row?.text, row?.fts, old.entry.id])
+    expect(await search(WORD)).toEqual([])
+  })
+
+  test("a memory whose indexing failed is not reported searchable: the buffer never serves memories", async () => {
+    const written = await app.request("/v2/memories", {
+      method: "POST", headers: keyHeaders(admin.token),
+      body: JSON.stringify({ scope: "project", space_id: TREE_SPACE, kind: "decision", text: `决定采用 ${WORD}` }),
+    })
+    expect(written.status, await written.clone().text()).toBe(201)
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    outage.mockRestore()
+    const row = (await fixture.admin.query<{ latest_version_id: string }>("SELECT latest_version_id FROM entries WHERE memory_kind IS NOT NULL")).rows[0]
+    expect(await status(row?.latest_version_id ?? "")).toMatchObject({ state: "failed", searchable: false, error: { code: "embedding_unavailable" } })
+    expect(await search(WORD)).toEqual([])
   })
 })
 

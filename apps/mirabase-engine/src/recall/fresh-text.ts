@@ -43,12 +43,12 @@ export const FRESH_TAIL_MAX = 3
  * coverage gate (most query terms present) drops a new statement that answers the question in other words ("工位搬到五楼" for
  * "我现在的工位在哪"). The newest content is exactly what a "current state" question needs, so up to `FRESH_TAIL_MAX` hits that
  * matched at least one term are admitted too, flagged `tail`. They still go in whole or not at all, under the knowledge
- * budget.
+ * budget. A version whose indexing gave up is not new, however long it stays in the buffer: it has to cover the query.
  */
 export function withFreshTail(hits: readonly FreshTextHit[]): readonly FreshTextHit[] {
   let admitted = 0
   return hits.map((hit) => {
-    if (hit.ftsMatch || admitted >= FRESH_TAIL_MAX) return hit
+    if (hit.ftsMatch || hit.indexFailed === true || admitted >= FRESH_TAIL_MAX) return hit
     admitted += 1
     return { ...hit, tail: true as const }
   })
@@ -57,6 +57,29 @@ export function withFreshTail(hits: readonly FreshTextHit[]): readonly FreshText
 /** Whether a fresh hit goes into the pack: it covers the query, or it is admitted as fresh tail. */
 export function freshHitPacked(hit: Pick<FreshTextHit, "ftsMatch" | "tail">): boolean {
   return hit.ftsMatch || hit.tail === true
+}
+
+/** Most versions whose indexing gave up that go ahead of the indexed content. */
+export const FAILED_LEAD_MAX = 3
+
+/**
+ * Splits fresh hits, in order, into those that go ahead of the indexed content and those that follow it. Text still
+ * being processed always leads: it leaves the buffer within seconds. A version whose indexing gave up stays until
+ * somebody reprocesses it, and an outage can leave thousands; a few lead, because a semantic search fills the result
+ * with indexed content and would hide them all, and the others must not push that content out.
+ */
+export function splitFreshLead<T>(hits: readonly T[], failed: (hit: T) => boolean, max = FAILED_LEAD_MAX): { readonly lead: readonly T[]; readonly rest: readonly T[] } {
+  const lead: T[] = []
+  const rest: T[] = []
+  let leading = 0
+  for (const hit of hits) {
+    if (!failed(hit)) lead.push(hit)
+    else if (leading < max) {
+      leading += 1
+      lead.push(hit)
+    } else rest.push(hit)
+  }
+  return { lead, rest }
 }
 
 type FreshTextRow = {
@@ -82,6 +105,8 @@ type FreshTextRow = {
  * content (`failedButServed`). SQL checks both conditions instead of trusting that the row still exists: nothing is
  * returned once the entry has a newer version or this version has finished processing or failed any other way. An
  * entry can have both chunks of an older version and a hit here; whoever merges the results deduplicates by entry.
+ *
+ * Versions still being processed come first, so versions that failed long ago never use up the limit before them.
  */
 export async function freshTextBranch(
   engine: Engine,
@@ -118,7 +143,7 @@ export async function freshTextBranch(
        LEFT JOIN path_nodes node ON node.tenant = en.tenant AND node.entry_id = en.id
       WHERE ${[...scope.clauses, access, visible, contextContentKindsSql("en")].join(" AND ")}
         AND f.fts @@ to_tsquery('simple', ${queryParam})
-      ORDER BY cardinality(${matched}) DESC, score DESC, f.entry_id
+      ORDER BY index_failed, cardinality(${matched}) DESC, score DESC, f.entry_id
       LIMIT $${String(params.push(limit))}`,
     params,
   )

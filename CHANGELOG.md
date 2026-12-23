@@ -202,6 +202,7 @@ Template for each release. Keep the headings in this order and leave out the emp
   found by its words until it is reprocessed, replaced or deleted. Its status says `state: "failed"` with
   `searchable: true`, and its hits carry `index_failed: true`. This covers what was found before the failure: text of up
   to 64 KiB. Longer files and other formats still need a reprocess, and so do versions that failed before the upgrade.
+  At most three such files go ahead of indexed content in a search or a context pack; the others come after it.
 - Such a failure now has a code of its own, `embedding_unavailable` or `indexing_interrupted`, instead of `job_failed`,
   with a message that says what to do. The console shows the reason next to its Reprocess button.
 - The documentation said a file over 64 KiB is found by its first 64 KiB before it is indexed. It is not found until then.

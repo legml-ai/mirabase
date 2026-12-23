@@ -80,6 +80,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Console: the command palette finds commands whether or not you type their accents, so `anadir` finds "Añadir memoria".
 - CLI: `mirabase space`, `key`, `team` and `git` now name an unknown subcommand before the usage, as `mirabase branch`
   already did, and `git` does so before it asks for `--space`.
+- The 409 `conflict` "Memory evidence is busy; retry after the current write completes" is now marked `retryable: true`.
+  It said `false`, so an agent that follows the flag gave up and the account memory stayed. The refusal comes from
+  forgetting or undoing an account memory, and from purging an Entry or deleting a Space that such a memory quotes, while
+  another write holds the memory. Nothing is changed by the refused request, and the same request works afterwards.
 - `@mirabase/migrate`: the `generic` source reads a `user_id`, `owner`, `session_id` or `conversation_id` that is a number.
   Before, it passed over them, and the messages of all users became one conversation without a user. If you already
   imported a file like this, undo that import with `mirabase-migrate undo --state <file> --apply` before you import it

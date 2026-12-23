@@ -63,11 +63,15 @@ export async function retireAccountMemoryForEntry(
     return retireRows(tx, engine.tenant, rows)
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "55P03") {
+      // Nothing was changed: the caller's transaction rolls back, and the same request succeeds once the other write is
+      // done. The flag is set here because `conflict` also covers cases that a retry never solves, so the table by code
+      // (`cloud-api/developer-remediation.ts`) cannot decide it.
       throw new EngineError(
         "conflict",
         409,
         "Memory evidence is busy; retry after the current write completes",
         "memory_id",
+        true,
       )
     }
     throw error

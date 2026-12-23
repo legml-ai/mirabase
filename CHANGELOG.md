@@ -199,8 +199,8 @@ Template for each release. Keep the headings in this order and leave out the emp
   this image, and the model server no longer comes before PostgreSQL. A stop while the embedding model is being loaded
   for the first time no longer waits for that to finish. The smoke test stops a container whose engine is frozen.
 - Documentation: memory dreaming proposes merges and corrections only with its model-judged stage, which is off by
-  default, and never compares memories written with `POST /v2/memories`. The API and configuration pages said that
-  dreaming itself proposes them.
+  default, and never compares memories written with `POST /v2/memories`. The API and configuration pages, the
+  glossary and the AWS template said that dreaming itself proposes them.
 - Version lists say which versions are only proposed changes. The Space's owner and the agent that proposed the change
   see such a version in the list, and it looked like the file's newest version, even after a reviewer had rejected it. It
   now carries `proposal` (`id`, and `status`: `open`, `approved`, `rejected` or `withdrawn`) in the versions endpoints of

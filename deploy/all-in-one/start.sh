@@ -88,11 +88,14 @@ wait_at_most() {
 # killed run again once their lease expires.
 engine_limit() {
   limit=0
-  for seconds in "${MIRABASE_WORKER_DRAIN_SECONDS:-}" "${MIRABASE_HTTP_DRAIN_SECONDS:-}"; do
-    case "$seconds" in '' | *[!0-9]*) continue ;; esac
+  # Unquoted, so that spaces around a value are dropped, as the engine drops them; expr, because $(( )) reads 08 as octal.
+  # shellcheck disable=SC2086
+  for seconds in ${MIRABASE_WORKER_DRAIN_SECONDS:-} ${MIRABASE_HTTP_DRAIN_SECONDS:-}; do
+    case "$seconds" in *[!0-9]*) continue ;; esac
     [ "$seconds" -le "$limit" ] || limit=$seconds
   done
-  echo $((limit + 3))
+  # shellcheck disable=SC2003
+  expr "$limit" + 3
 }
 
 # Stops what has started, in order: the engine (and waits for it, up to engine_limit), then PostgreSQL. The model server

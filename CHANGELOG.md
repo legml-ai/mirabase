@@ -65,6 +65,14 @@ Template for each release. Keep the headings in this order and leave out the emp
   and `scale`. Code that compares these ids needs the new values; the field is still a string. Paid plans had not opened
   when the ids changed, so no account was on an old one.
 
+### Migrations
+
+This release needs a stop-the-world upgrade: core migration 21 `account-memory-default-space` is not declared backward
+compatible, so `node dist/migrate-rolling.js` refuses it. Stop every engine process, run `node dist/migrate.js`, then
+start the new version. The migration replaces one database function, `assert_one_active_default_space`: the hidden Space
+that holds a person's account memories no longer counts as a Space that needs a default beside it. It reads and changes
+no rows, so it takes no time worth planning for. An engine from before it refuses to start on the migrated database.
+
 ### Added
 
 - Search hits and context items have an optional `index_failed` (only `true`, next to `freshness: "pending_index"`):
@@ -271,6 +279,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- A person who owns no Space can save account memories. `POST /v2/memories` with `scope: "account"`, and
+  `mira.memory.remember` over MCP, answered 500 `internal_error` for everyone added with `POST /v2/principals` or on the
+  console's Members page until they owned a Space, also when they were an editor of someone else's. Saving one still
+  gives them no Space of their own: `default` resolves as before, and the first Space they create is their default.
 - All-in-one image: PostgreSQL is told to stop in time when the engine or the model server is slow or stuck. The stop
   waited for both without a limit, so on an overloaded machine `docker stop` could reach its 10 seconds first (exit
   code 137, and PostgreSQL crash recovery at the next start). The engine now gets its drain time plus 3 seconds, 5 in

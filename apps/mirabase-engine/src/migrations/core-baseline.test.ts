@@ -24,6 +24,7 @@ import { CHANGE_EVENT_WRITER_CHECKSUM } from "./core-change-event-writer.js"
 import { MANAGEMENT_KEYS_CHECKSUM } from "./core-management-keys.js"
 import { PRINCIPAL_REMOVED_CHECKSUM } from "./core-principal-removed.js"
 import { MEMORY_CHANGE_EVENTS_CHECKSUM } from "./core-memory-change-events.js"
+import { ACCOUNT_MEMORY_DEFAULT_SPACE_CHECKSUM } from "./core-account-memory-default-space.js"
 import { PROCESSING_RETENTION_CHECKSUM } from "./core-processing-retention.js"
 import { CUE_JOB_STAGE_CHECKSUM } from "./core-cue-job-stage.js"
 import { ERROR_CODE_COLUMNS_CHECKSUM } from "./core-error-code-columns.js"
@@ -114,6 +115,7 @@ test("the core track and its released checksums are pinned", () => {
     [22, "principal-removed", "6ddd95601bc5dda0ef2c04e76897be9b0b135ff55bc5587eb863a98a003f28da", true],
     [23, "processing-retention", "9f84a97555d82cc5320f95a84cdcee3099bc0e5a96d7f3682f9a35b95276a9b8", true],
     [24, "branch-node-origins", "f83bd44497748fb7b5220e2fcc1540cf506036c992d5caa99b6d934c9e600031", true],
+    [25, "account-memory-default-space", "5fbf9152084396f184d7f5c15f95ac89fc528c383fa0fd46db4fb786fbbe2fbe", false],
   ])
   expect(migrationChecksum(CORE_BASELINE_SQL)).toBe(CORE_BASELINE_CHECKSUM)
   expect(OPEN_EDITION.tracks.map((track) => track.track)).toEqual([CORE_TRACK])
@@ -123,7 +125,7 @@ test("the core track and its released checksums are pinned", () => {
 
 test("an empty schema is installed from the baseline and the core migrations after it, and running again does nothing", async () => {
   const db = await emptyDb()
-  expect(await runMigrations(db, OPEN_EDITION)).toEqual({ latestVersion: 24, applied: 24, adopted: 0, skipped: 0 })
+  expect(await runMigrations(db, OPEN_EDITION)).toEqual({ latestVersion: 25, applied: 25, adopted: 0, skipped: 0 })
   expect(await ledger(db)).toEqual([
     { track: "core", version: 1, name: "baseline", checksum: CORE_BASELINE_CHECKSUM, application: "applied", backward_compatible: false },
     {
@@ -152,6 +154,7 @@ test("an empty schema is installed from the baseline and the core migrations aft
     { track: "core", version: 22, name: "principal-removed", checksum: PRINCIPAL_REMOVED_CHECKSUM, application: "applied", backward_compatible: true },
     { track: "core", version: 23, name: "processing-retention", checksum: PROCESSING_RETENTION_CHECKSUM, application: "applied", backward_compatible: true },
     { track: "core", version: 24, name: "branch-node-origins", checksum: BRANCH_NODE_ORIGINS_CHECKSUM, application: "applied", backward_compatible: true },
+    { track: "core", version: 25, name: "account-memory-default-space", checksum: ACCOUNT_MEMORY_DEFAULT_SPACE_CHECKSUM, application: "applied", backward_compatible: false },
   ])
 
   const present = await tables(db)
@@ -175,9 +178,9 @@ test("an empty schema is installed from the baseline and the core migrations aft
 
   await assertSchemaIsCurrent(db, OPEN_EDITION)
   const before = await tables(db)
-  expect(await runMigrations(db, OPEN_EDITION)).toEqual({ latestVersion: 24, applied: 0, adopted: 0, skipped: 24 })
-  expect(await runMigrations(db, OPEN_EDITION, "rolling")).toEqual({ latestVersion: 24, applied: 0, adopted: 0, skipped: 24 })
-  expect(await runMigrations(db, OPEN_EDITION, "rolling-plan")).toEqual({ latestVersion: 24, applied: 0, adopted: 0, skipped: 24, planned: [] })
+  expect(await runMigrations(db, OPEN_EDITION)).toEqual({ latestVersion: 25, applied: 0, adopted: 0, skipped: 25 })
+  expect(await runMigrations(db, OPEN_EDITION, "rolling")).toEqual({ latestVersion: 25, applied: 0, adopted: 0, skipped: 25 })
+  expect(await runMigrations(db, OPEN_EDITION, "rolling-plan")).toEqual({ latestVersion: 25, applied: 0, adopted: 0, skipped: 25, planned: [] })
   expect(await tables(db)).toEqual(before)
 }, 120_000)
 
@@ -239,7 +242,7 @@ test("a new database gets its ledger and the first migration of every track in o
   expect(await ledgerExists(db)).toBe(false)
   expect(await tables(db)).toEqual([])
 
-  expect(await runMigrations(db, OPEN_EDITION)).toEqual({ latestVersion: 24, applied: 24, adopted: 0, skipped: 0 })
+  expect(await runMigrations(db, OPEN_EDITION)).toEqual({ latestVersion: 25, applied: 25, adopted: 0, skipped: 0 })
 }, 120_000)
 
 test("a ledger without rows is refused: no run leaves one, and its schema cannot be told from another build's", async () => {

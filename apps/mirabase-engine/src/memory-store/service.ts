@@ -106,6 +106,11 @@ function parseAccountMemoryInput(value: unknown): CreateAccountMemoryRequest {
   return parsed.data
 }
 
+/**
+ * The hidden Space that holds this person's account memories, created with the first one. It is never listed and is not
+ * a Space the person owns as far as the default Space rule goes, so it works for someone who owns no other Space, and
+ * their first real Space still becomes their default (`insertSpace`).
+ */
 async function accountEvidenceSpace(tx: Transaction, auth: AuthContext): Promise<string> {
   const id = `col_am_${hashParts([auth.tenant_id, auth.principal_id]).slice(0, 32)}`
   await tx.query(

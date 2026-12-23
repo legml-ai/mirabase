@@ -4,6 +4,7 @@
  * The core track starts at the baseline (`core-baseline.ts`). Append only: a released migration never changes, and the
  * next one takes the next number. Rules: `README.md` in this directory.
  */
+import { ACCOUNT_MEMORY_DEFAULT_SPACE_MIGRATION } from "./core-account-memory-default-space.js"
 import { AGENT_COORDINATION_MIGRATION } from "./core-agent-coordination.js"
 import { API_KEY_REVEAL_MIGRATION } from "./core-api-key-reveal.js"
 import { CORE_BASELINE_MIGRATION } from "./core-baseline.js"
@@ -59,6 +60,7 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
   PRINCIPAL_REMOVED_MIGRATION,
   PROCESSING_RETENTION_MIGRATION,
   BRANCH_NODE_ORIGINS_MIGRATION,
+  ACCOUNT_MEMORY_DEFAULT_SPACE_MIGRATION,
 ]
 
 /** The open-source build adds nothing to the general schema. */

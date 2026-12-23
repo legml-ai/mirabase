@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Backs up and restores the release of the kind smoke test (.github/workflows/helm-kind.yml) with
-# scripts/self-host-k8s.sh: takes a backup, deletes every original and writes another file, restores, and then reads the
-# first file and does not find the second. Not for a release with data you want to keep.
+# scripts/self-host-k8s.sh: takes a backup, deletes every original, changes one file and writes another, restores, and then
+# reads the first file as it was and does not find the second. Not for a release with data you want to keep.
 #
 #   deploy/helm/mirabase/ci/restore-drill.sh ROOT_KEY_JSON     # what the first-tenant command of the install notes prints
 set -euo pipefail
@@ -18,7 +18,7 @@ call() {
   kubectl port-forward service/mirabase 4010:80 >/dev/null 2>&1 &
   forward=$!
   curl -sS --fail-with-body --retry 30 --retry-connrefused --retry-delay 1 -H "Authorization: Bearer $key" "$@" || status=$?
-  kill "$forward"
+  kill "$forward" 2>/dev/null || fail "the port forward ended: is port 4010 in use?"
   wait "$forward" 2>/dev/null || true
   return "$status"
 }
@@ -26,6 +26,8 @@ write() { call -X PUT "$files?path=$1" -H "Content-Type: text/markdown" --data-b
 fail() { echo "$*" >&2; exit 1; }
 
 write /drill/before.md "Written before the backup."
+# More than the connection to a pod buffers (about 200 KB), and more than ten files.
+for n in $(seq 12); do write "/drill/large-$n.md" "$(head -c 60000 /dev/urandom | base64)"; done
 refused=$(./scripts/self-host-k8s.sh backup 2>&1) && fail "the backup did not ask for a role that bypasses row-level security"
 grep -q "role that bypasses row-level security" <<<"$refused" || fail "the backup failed for another reason: $refused"
 
@@ -41,6 +43,8 @@ backup=$(find backup -path '*/mirabase-k8s-2*/COMPLETE' | sort | tail -n 1)
 
 kubectl rollout status deployment/mirabase-api --timeout=5m
 kubectl exec deployment/mirabase-api -- find /var/lib/mirabase -mindepth 1 -delete
+# The volume holds the originals and the database what each path means, so this one needs the database to be restored.
+write /drill/before.md "Changed after the backup."
 write /drill/after.md "Written after the backup."
 ./scripts/self-host-k8s.sh restore "$(dirname "$backup")" --yes
 

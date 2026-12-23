@@ -8,14 +8,15 @@
 #
 # Options: --release NAME (default mirabase), --namespace NS (default: the context's), --context NAME.
 # backup: --online keeps the engine running (the dump is consistent, but files written meanwhile may lack originals).
-# restore: --yes is required; --no-reindex skips the rebuild; --secrets first puts back the backup's two Secrets.
+# restore: --yes is required; --no-reindex skips the rebuild; --secrets first puts back the backup's two Secrets, except
+# the database connection strings (*_DATABASE_URL).
 # reindex: --tenant ID (repeatable) instead of every tenant.
 #
 # The database is dumped and restored from a short-lived pod in the namespace (image MIRABASE_OPS_PG_IMAGE, default
-# postgres:17-alpine; pin it by digest) that reads the release's migration Secret: its connection strings never appear
-# on a command line or in this script's output. The object store and the vector index are not copied: version or
-# snapshot the bucket (the backup records its time), and rebuild the index with `reindex`. docs/operations.md explains
-# each step.
+# postgres:17-alpine; pin it by digest) that reads the release's migration Secret: its connection strings appear neither
+# on a command line of your computer nor in the pod's spec or this script's output. The object store and the vector index
+# are not copied: version or snapshot the bucket (the backup records its time), and rebuild the index with `reindex`.
+# docs/operations.md explains each step.
 set -euo pipefail
 
 say() { printf '\033[1m[k8s]\033[0m %s\n' "$*"; }
@@ -72,13 +73,14 @@ need_tools() {
   kc get deployment "$API" >/dev/null 2>&1 || die "no Deployment $API in namespace $NAMESPACE: check --release, --namespace and --context"
 }
 
-config_value() { kc get configmap "$FULL-config" -o "jsonpath={.data.$1}" 2>/dev/null || true; }
+read_config() { kc get configmap "$FULL-config" -o "jsonpath={.data.$1}"; }
+config_value() { read_config "$1" 2>/dev/null || true; }
 # The Secret a Deployment's container reads (the chart's second envFrom entry), and the migration Secret.
-runtime_secret() { kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].envFrom[*].secretRef.name}' 2>/dev/null | awk '{print $NF}'; }
+runtime_secret() { kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].envFrom[*].secretRef.name}' | awk '{print $NF}'; }
 migration_secret() { kc get secret "$FULL-migration" >/dev/null 2>&1 && { echo "$FULL-migration"; return; }; echo "${MIRABASE_MIGRATION_SECRET:-}"; }
 secret_keys() { kc get secret "$1" -o 'go-template={{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}' 2>/dev/null || true; }
 secret_value() { kc get secret "$1" -o "jsonpath={.data.$2}" 2>/dev/null | base64 --decode 2>/dev/null || true; }
-storage_claim() { kc get deployment "$API" -o 'jsonpath={.spec.template.spec.volumes[?(@.name=="storage")].persistentVolumeClaim.claimName}' 2>/dev/null || true; }
+storage_claim() { kc get deployment "$API" -o 'jsonpath={.spec.template.spec.volumes[?(@.name=="storage")].persistentVolumeClaim.claimName}'; }
 replicas_of() { kc get deployment "$1" -o 'jsonpath={.spec.replicas}'; }
 
 # ---- doctor -----------------------------------------------------------------------------------------------------------
@@ -117,7 +119,7 @@ doctor() {
   store=$(config_value MIRABASE_SEARCH_PROJECTION_STORE)
   case "${driver:-s3}" in
     s3) for key in MIRABASE_OBJECT_STORE_ENDPOINT MIRABASE_OBJECT_STORE_BUCKET; do [ -n "$(config_value "$key")" ] && ok "$key is set" || bad "$key is empty: the object store is not configured"; done ;;
-    local) claim=$(storage_claim); [ -n "$claim" ] && ok "originals are on the volume claim $claim" || bad "MIRABASE_OBJECT_STORE_DRIVER=local without a volume claim: set storage.persistence.enabled" ;;
+    local) claim=$(storage_claim 2>/dev/null || true); [ -n "$claim" ] && ok "originals are on the volume claim $claim" || bad "MIRABASE_OBJECT_STORE_DRIVER=local without a volume claim: set storage.persistence.enabled" ;;
   esac
   if [ "$store" = qdrant ]; then
     [ -n "$(config_value MIRABASE_QDRANT_URL)" ] && ok "the vector index address is set" || bad "MIRABASE_QDRANT_URL is empty"
@@ -126,7 +128,7 @@ doctor() {
   [ -n "$(config_value LLM_BASE_URL)" ] || warn "no answer model (LLM_BASE_URL): answers return 503 and no memories are made"
 
   echo "Secrets (key names only)"
-  secret=$(runtime_secret)
+  secret=$(runtime_secret 2>/dev/null || true)
   if [ -z "$secret" ] || ! kc get secret "$secret" >/dev/null 2>&1; then bad "the runtime Secret ${secret:-?} does not exist"
   else
     keys=$(secret_keys "$secret")
@@ -141,7 +143,7 @@ doctor() {
   keys=$(secret_keys "$secret")
   if grep -qx MIRABASE_MIGRATION_DATABASE_URL <<<"$keys"; then
     ok "$secret has MIRABASE_MIGRATION_DATABASE_URL (restore uses it)"
-    if grep -qx MIRABASE_BACKUP_DATABASE_URL <<<"$keys"; then ok "$secret has MIRABASE_BACKUP_DATABASE_URL (backup uses it)"
+    if [ -n "$(secret_value "$secret" MIRABASE_BACKUP_DATABASE_URL)" ]; then ok "$secret has MIRABASE_BACKUP_DATABASE_URL (backup uses it)"
     else warn "$secret has no MIRABASE_BACKUP_DATABASE_URL: $BACKUP_ROLE"; fi
   else warn "no migration Secret found ($FULL-migration, or set MIRABASE_MIGRATION_SECRET): backup and restore need it"; fi
 
@@ -162,7 +164,7 @@ doctor() {
 HELPER="" HELPERS=0
 # helper_start <migration Secret> <volume claim or "">: a pod with the PostgreSQL tools, and the claim at /data.
 helper_start() {
-  local secret=$1 claim=$2 volumes="" mounts="" env="" trust="" ca name path
+  local secret=$1 claim=$2 volumes="" mounts="" env="" trust="" added=" storage " ca name path
   HELPERS=$((HELPERS + 1))
   HELPER="$FULL-ops-$(date -u +%H%M%S)-$HELPERS"
   if [ -n "$claim" ]; then
@@ -176,7 +178,9 @@ helper_start() {
     ca=$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="NODE_EXTRA_CA_CERTS")].value}')
     while read -r name path; do
       [[ $name != storage && $ca = "$path"* ]] || continue
-      volumes+="${volumes:+, }$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.volumes[?(@.name=="'"$name"'")]}')"
+      # One volume can be mounted at several paths, but a pod lists it once.
+      [[ $added = *" $name "* ]] || volumes+="${volumes:+, }$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.volumes[?(@.name=="'"$name"'")]}')"
+      added+="$name "
       mounts+="${mounts:+, }$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].volumeMounts[?(@.mountPath=="'"$path"'")]}')"
     done < <(kc get deployment "$API" -o 'jsonpath={range .spec.template.spec.containers[0].volumeMounts[*]}{.name} {.mountPath}{"\n"}{end}')
     env=' "env": [{"name": "PGSSLROOTCERT", "value": "/tmp/ca.pem"}],'
@@ -186,13 +190,31 @@ helper_start() {
   # token and every capability dropped; it reads the migration Secret as environment variables and does nothing else.
   local spec='{"apiVersion": "v1", "spec": {"enableServiceLinks": false, "automountServiceAccountToken": false,'
   spec+=' "securityContext": {"runAsNonRoot": true, "runAsUser": 1000, "runAsGroup": 1000, "fsGroup": 1000, "seccompProfile": {"type": "RuntimeDefault"}},'
-  spec+=' "containers": [{"name": "ops", "image": "'"$PG_IMAGE"'", "command": ["sh", "-c", "'"$trust"'exec sleep 7200"],'
+  spec+=' "containers": [{"name": "ops", "image": "'"$PG_IMAGE"'", "command": ["sh", "-c", "'"$trust"'exec sleep 86400"],'
   spec+=' "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}},'
   spec+="$env"' "envFrom": [{"secretRef": {"name": "'"$secret"'"}}], "volumeMounts": ['"$mounts"']}], "volumes": ['"$volumes"']}}'
   kc run "$HELPER" --restart=Never --image="$PG_IMAGE" --labels="app.kubernetes.io/instance=$RELEASE-ops" --overrides="$spec" >/dev/null
   kc wait --for=condition=Ready "pod/$HELPER" --timeout=5m >/dev/null || die "the helper pod $HELPER did not start: kubectl describe pod $HELPER --namespace $NAMESPACE"
 }
 helper_stop() { [ -z "$HELPER" ] || kc delete pod "$HELPER" --wait=false >/dev/null 2>&1 || true; HELPER=""; }
+
+# Without WebSockets (older clusters, some proxies), kubectl exits 0 when the connection to the pod breaks, whatever the
+# command did or still does. So in both directions the pod says "done" once its command has succeeded.
+#
+# to_pod <shell command> [argument...]: runs it in the helper pod with this script's input. The pod reads that input to
+# its end, also when the command does not need all of it: kubectl never returns while some of it is left.
+to_pod() {
+  local command=$1
+  shift
+  [ "$(kc exec -i "$HELPER" -- sh -c "$command"'
+status=$?; cat > /dev/null; [ "$status" != 0 ] || echo done; exit "$status"' sh "$@")" = "done" ]
+}
+# from_pod <file> <shell command>: writes what the command prints to the file, without the "done" that ends it.
+from_pod() {
+  kc exec "$HELPER" -- sh -c "$2 && printf done" > "$1" || return
+  [ "$(tail -c 4 "$1" | LC_ALL=C tr -d '\0')" = "done" ] || { echo "the connection to the pod $HELPER broke" >&2; return 1; }
+  dd if=/dev/null of="$1" bs=1 seek="$(($(wc -c < "$1") - 4))" 2>/dev/null   # copies nothing and ends the file there
+}
 
 SCALED=""
 RESTORE_POINT=""
@@ -251,39 +273,46 @@ check_backup_role() {
 
 # save_backup <dir>: what `backup` writes, with the engine already stopped or not.
 save_backup() {
-  local dest=$1 secret claim name key
+  local dest=$1 secret runtime claim name key value image driver bucket index
   secret=$(migration_secret)
-  claim=$(storage_claim)
+  runtime=$(runtime_secret) && [ -n "$runtime" ] || die "could not read which Secret $API uses (above)"
+  claim=$(storage_claim) || die "could not read whether $API has a storage volume (above)"
   mkdir -p "$dest/secrets"
   chmod 700 "$dest" "$dest/secrets"
   helper_start "$secret" "$claim"
   say "dumping the main database"
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
-  kc exec "$HELPER" -- sh -c 'pg_dump --format=custom --no-password --dbname="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}"' > "$dest/database.dump" \
+  from_pod "$dest/database.dump" 'pg_dump --format=custom --no-password --dbname="${MIRABASE_BACKUP_DATABASE_URL:-$MIRABASE_MIGRATION_DATABASE_URL}"' \
     || die "pg_dump failed (above); nothing was changed"
-  [ -s "$dest/database.dump" ] || die "the database dump is empty"
   if [ -n "$claim" ]; then
     say "copying the storage volume $claim"
-    kc exec "$HELPER" -- tar czf - -C /data . > "$dest/storage.tgz" || die "copying the storage volume failed (above)"
+    from_pod "$dest/storage.tgz" 'tar czf - -C /data .' || die "copying the storage volume failed (above)"
   fi
   helper_stop
-  for name in $(runtime_secret) "$secret"; do
+  for name in "$runtime" "$secret"; do
     mkdir -p "$dest/secrets/$name"
     chmod 700 "$dest/secrets/$name"
-    for key in $(secret_keys "$name"); do (umask 077; secret_value "$name" "$key" > "$dest/secrets/$name/$key"); done
+    # In one request, so that a backup never misses a key or holds an empty one because a request failed.
+    kc get secret "$name" -o 'go-template={{range $key, $value := .data}}{{$key}} {{$value}}{{"\n"}}{{end}}' \
+      | (umask 077; while read -r key value; do base64 --decode <<<"$value" > "$dest/secrets/$name/$key" || exit 1; done) \
+      || die "could not save the Secret $name (above)"
   done
   if command -v helm >/dev/null 2>&1; then
-    (umask 077; helm ${CONTEXT:+--kube-context "$CONTEXT"} get values "$RELEASE" --namespace "$NAMESPACE" > "$dest/values.yaml" 2>/dev/null) || true
+    (umask 077; helm ${CONTEXT:+--kube-context "$CONTEXT"} get values "$RELEASE" --namespace "$NAMESPACE" > "$dest/values.yaml") \
+      || { rm -f "$dest/values.yaml"; warn "helm could not read the values of $RELEASE (above): the backup has no values.yaml. A restore does not need it, but keep your values file" >&2; }
   fi
+  image=$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].image}') && driver=$(read_config MIRABASE_OBJECT_STORE_DRIVER) \
+    && bucket=$(read_config MIRABASE_OBJECT_STORE_BUCKET) && index=$(read_config MIRABASE_SEARCH_PROJECTION_STORE) \
+    || die "could not read the image and configuration of $RELEASE (above)"
   {
     echo "release=$RELEASE"
     echo "namespace=$NAMESPACE"
     echo "taken_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "online=$ONLINE"
-    echo "image=$(kc get deployment "$API" -o 'jsonpath={.spec.template.spec.containers[0].image}' 2>/dev/null)"
-    echo "object_store_driver=$(config_value MIRABASE_OBJECT_STORE_DRIVER)"
-    echo "object_store_bucket=$(config_value MIRABASE_OBJECT_STORE_BUCKET)"
-    echo "vector_index=$(config_value MIRABASE_SEARCH_PROJECTION_STORE)"
+    echo "image=$image"
+    echo "object_store_driver=$driver"
+    echo "object_store_bucket=$bucket"
+    echo "vector_index=$index"
     echo "storage_claim=$claim"
   } > "$dest/backup.env"
   touch "$dest/COMPLETE"
@@ -307,19 +336,27 @@ backup() {
 
 # ---- restore ----------------------------------------------------------------------------------------------------------
 
-# The database administrator's objects in a dump: the `extensions` schema and the pg_trgm extension (docs/self-hosting.md,
-# "Database roles"), with their comments and grants. pg_dump includes them, but the migration role does not own them,
-# so `pg_restore --clean` could not drop them; they are left out of the restore list and stay as they are.
-ADMIN_ENTRIES='^[0-9]+; [0-9]+ [0-9]+ (SCHEMA|EXTENSION) |^[0-9]+; [0-9]+ [0-9]+ (COMMENT|ACL) - (SCHEMA|EXTENSION) '
+# An awk program for `pg_restore --list` that leaves out the database administrator's objects: schemas, extensions,
+# publications and event triggers, with their comments and grants, and the default privileges of roles other than OWNER,
+# the migration role. pg_dump includes them, but that role cannot drop or replace them, so they stay as they are.
+OWN_ENTRIES='/^[0-9]+; [0-9]+ [0-9]+ ((COMMENT|ACL) - )?(SCHEMA|EXTENSION|PUBLICATION|EVENT TRIGGER) / { next }
+/^[0-9]+; [0-9]+ [0-9]+ DEFAULT ACL / && substr($0, length($0) - length(ENVIRON["OWNER"])) != " " ENVIRON["OWNER"] { next }
+{ print }'
 
-# put_back_secrets <backup>: the backup's Secrets replace the current ones (the current ones are in the before-restore
-# backup by then).
+# put_back_secrets <backup> <current>: the backup's Secrets replace the current ones, which the before-restore backup
+# <current> holds by then. The connection strings stay: they name the database this restore writes to, and the backup's
+# may name another one, or have a password that has changed since. A Secret that this release does not read is left alone:
+# it may belong to another release in the namespace, and no copy of it was made.
 put_back_secrets() {
-  local src=$1 name managed
+  local src=$1 current=$2 name file files managed
   for name in "$src"/secrets/*/; do
     name=$(basename "$name")
-    say "putting back the Secret $name from the backup"
-    kc create secret generic "$name" --from-file="$src/secrets/$name/" --dry-run=client -o yaml | kc apply -f - >/dev/null
+    [ -d "$current/secrets/$name" ] || { say "leaving out the backup's Secret $name: this release does not read a Secret of that name"; continue; }
+    say "putting back the Secret $name from the backup, except the database connection strings"
+    files=()
+    for file in "$src/secrets/$name"/*; do [[ ! -f $file || $file = *_DATABASE_URL ]] || files+=(--from-file="$file"); done
+    for file in "$current/secrets/$name"/*_DATABASE_URL; do [ ! -f "$file" ] || files+=(--from-file="$file"); done
+    kc create secret generic "$name" ${files[@]+"${files[@]}"} --dry-run=client -o yaml | kc apply -f - >/dev/null
     managed=$(kc get secret "$name" -o 'jsonpath={.metadata.labels.app\.kubernetes\.io/managed-by}' 2>/dev/null || true)
     if [ "$managed" = Helm ]; then
       say "the chart writes $name from secret.values / migrationSecret.values: put the backup's values there too, or the next helm upgrade puts the old ones back"
@@ -330,23 +367,30 @@ put_back_secrets() {
 # check_data_keys <backup>: object names and memory fingerprints derive from these two, so restored data is unreadable
 # with other values.
 check_data_keys() {
-  local src=$1 secret key saved current
+  local src=$1 secret key file
   secret=$(runtime_secret)
   for key in MIRABASE_OBJECT_STORE_KEY_SECRET MIRABASE_ACCOUNT_MEMORY_KEY_SECRET; do
-    [ -f "$src/secrets/$secret/$key" ] || continue
-    saved=$(cat "$src/secrets/$secret/$key"); current=$(secret_value "$secret" "$key")
-    [ "$saved" = "$current" ] || die "$key in the Secret $secret differs from the backup's, so the restored data could not be read: run again with --secrets to put back the backup's Secrets"
+    # The Secret can have another name in the release the backup was taken from.
+    for file in "$src"/secrets/*/"$key"; do
+      [ -f "$file" ] || continue
+      [ "$(cat "$file")" = "$(secret_value "$secret" "$key")" ] || die "$key in the Secret $secret differs from the backup's, so the restored data could not be read: set the backup's value there, or run again with --secrets to put back the backup's Secrets"
+    done
   done
 }
 
 restore() {
-  local src=${ARGS[0]:-} claim image before archive=""
+  local src=${ARGS[0]:-} runtime claim image before archive=""
   [ -n "$src" ] || die "usage: scripts/self-host-k8s.sh restore <backup directory> --yes"
   [ -f "$src/COMPLETE" ] && [ -s "$src/database.dump" ] || die "$src is not a complete backup (no COMPLETE file or no database.dump)"
   [ "$YES" = yes ] || die "restore replaces the main database$([ -f "$src/storage.tgz" ] && echo " and the storage volume") of $RELEASE in ${NAMESPACE:-the current namespace}; add --yes to go on"
   need_tools
-  [ "$PUT_SECRETS" = yes ] || check_data_keys "$src"
-  claim=$(storage_claim)
+  runtime=$(runtime_secret) && [ -n "$runtime" ] || die "could not read which Secret $API uses (above)"
+  if [ "$PUT_SECRETS" = no ]; then
+    check_data_keys "$src"
+  elif [ ! -d "$src/secrets/$runtime" ]; then
+    die "--secrets: the backup has no Secret named $runtime, which $API reads. Put the backup's values there by hand and restore without --secrets"
+  fi
+  claim=$(storage_claim) || die "could not read whether $API has a storage volume (above)"
   if [ -f "$src/storage.tgz" ]; then
     [ -n "$claim" ] || die "the backup has a storage volume, but $API mounts no volume claim"
     archive="$src/storage.tgz"
@@ -366,37 +410,42 @@ restore() {
   save_backup "$before"
   if [ "$PUT_SECRETS" = yes ]; then
     RESTORE_POINT=${before#"$ROOT"/}
-    put_back_secrets "$src"
+    put_back_secrets "$src" "$before"
     check_data_keys "$src"
   fi
   helper_start "$(migration_secret)" "$claim"
   say "restoring the main database"
-  # Written in the pod: pg_restore silently leaves out what is not in the list, so it must not travel. (A command that
-  # reads its input into a file and writes nothing can lose the end of it: `kubectl exec -i pod -- sh -c 'cat > file'`.)
-  # shellcheck disable=SC2016  # expanded in the pod
-  kc exec -i "$HELPER" -- sh -c 'pg_restore --list | grep -Ev "$1" > /tmp/restore.list' sh "$ADMIN_ENTRIES" < "$src/database.dump" \
-    || die "pg_restore cannot read the dump (above)"
+  # Written in the pod: pg_restore silently leaves out what is not in the list, so it must not lose lines on the way.
+  # shellcheck disable=SC2016  # expanded in the pod, from its Secret
+  to_pod 'pg_restore --list > /tmp/dump.list \
+    && OWNER=$(psql --no-psqlrc --no-password --tuples-only --no-align --dbname="$MIRABASE_MIGRATION_DATABASE_URL" --command="SELECT current_user") \
+    && export OWNER && awk "$1" /tmp/dump.list > /tmp/restore.list && grep -q " TABLE DATA " /tmp/restore.list' "$OWN_ENTRIES" < "$src/database.dump" \
+    || die "could not list what the dump holds (above)"
   # The migration grants the runtime role its usual privileges on every table created later. A restored table would have
   # them on top of its own, and the engine refuses to start: clear the default; the dump sets it again as its last step.
+  # All or nothing, because the engine starts again when this step fails.
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
-  kc exec -i "$HELPER" -- sh -c 'psql --no-psqlrc --no-password --quiet --set=ON_ERROR_STOP=1 --dbname="$MIRABASE_MIGRATION_DATABASE_URL"' <<'SQL' \
+  to_pod 'psql --no-psqlrc --no-password --quiet --set=ON_ERROR_STOP=1 --dbname="$MIRABASE_MIGRATION_DATABASE_URL"' <<'SQL' \
     || die "could not prepare the main database for the restore (above)"
-SELECT DISTINCT format('ALTER DEFAULT PRIVILEGES IN SCHEMA %s REVOKE ALL ON %s FROM %s', d.defaclnamespace::regnamespace,
-  CASE d.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' ELSE 'TYPES' END, a.grantee::regrole)
+BEGIN;
+SELECT DISTINCT format('ALTER DEFAULT PRIVILEGES %s REVOKE ALL ON %s FROM %s', 'IN SCHEMA ' || nullif(d.defaclnamespace, 0)::regnamespace,
+  CASE d.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' WHEN 'n' THEN 'SCHEMAS' ELSE 'TYPES' END, a.grantee::regrole)
 FROM pg_default_acl AS d, aclexplode(d.defaclacl) AS a
-WHERE d.defaclrole = current_user::regrole AND d.defaclnamespace <> 0 AND a.grantee <> 0 \gexec
+WHERE d.defaclrole = quote_ident(current_user)::regrole AND a.grantee NOT IN (0, d.defaclrole) \gexec
+COMMIT;
 SQL
-  # A failed exec can lose the reply after commit. Leave writes stopped until all replacements have succeeded.
+  # The connection can break after the commit. Leave writes stopped until all replacements have succeeded.
   RESTORE_POINT=${before#"$ROOT"/}
   # shellcheck disable=SC2016  # expanded in the pod, from its Secret
-  kc exec -i "$HELPER" -- sh -c 'pg_restore --use-list=/tmp/restore.list --clean --if-exists --single-transaction --exit-on-error --no-password --dbname="$MIRABASE_MIGRATION_DATABASE_URL"' < "$src/database.dump" \
+  to_pod 'pg_restore --use-list=/tmp/restore.list --clean --if-exists --single-transaction --exit-on-error --no-password --dbname="$MIRABASE_MIGRATION_DATABASE_URL"' < "$src/database.dump" \
     || die "pg_restore did not report success (above)"
   if [ -n "$archive" ]; then
     say "restoring the storage volume $claim"
     # Unpacked in a directory of its own, then moved up: the archive holds the volume's root directory too, which belongs
     # to root on most clusters, and tar fails when it cannot set that directory's mode and time.
-    kc exec -i "$HELPER" -- sh -c 'cd /data && find . -mindepth 1 -delete && mkdir .restore && tar xzf - -C .restore \
-      && find .restore -mindepth 1 -maxdepth 1 -exec mv {} . \; && rmdir .restore' < "$archive" \
+    # shellcheck disable=SC2016  # expanded in the pod
+    to_pod 'cd /data && find . -mindepth 1 -delete && new=$(mktemp -d ./.restore.XXXXXX) && tar xzf - -C "$new" \
+      && find "$new" -mindepth 1 -maxdepth 1 -exec mv {} . \; && rmdir "$new"' < "$archive" \
       || die "restoring the storage volume failed (above)"
   fi
   helper_stop
@@ -434,6 +483,6 @@ case "$COMMAND" in
   backup) backup ;;
   restore) restore ;;
   reindex) reindex ;;
-  -h|--help|"") sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|"") sed -n '2,/^set /p' "$0" | sed -n 's/^# \{0,1\}//p' ;;
   *) die "usage: scripts/self-host-k8s.sh [doctor|backup|restore|reindex] [--release NAME] [--namespace NS]" ;;
 esac

@@ -54,7 +54,9 @@ Read every required and common one once.
   ([Operations](../operations.md#back-up)). It needs a [database role for backups](../self-hosting.md#database-roles).
   Keep the Secrets in your secret store; the object-store key and the account-memory key must never change.
 - **Restore** a dump with `./scripts/self-host-k8s.sh restore DIR --yes`; it stops the engine, keeps a backup of what
-  it replaces, restores in one transaction and rebuilds the vector index. Practise it in a second namespace.
+  it replaces, restores in one transaction and rebuilds the vector index. Practise it with a
+  second release in a namespace of its own, with its own database and its own bucket, and
+  give its Secret the same object-store key and account-memory key: then it needs no `--secrets`.
 - **The vector index** is derived data: when it is lost or behind, rebuild it instead of restoring it
   (`./scripts/self-host-k8s.sh reindex`).
 - **Alerts.** Route `critical` to a pager and `warning` to a channel ([Monitoring](../monitoring.md#alerts)).

@@ -1,3 +1,6 @@
+{{- /* The first-tenant pod has extraVolumes, but not the chart's own volumes, which extraVolumeMounts can name too. */ -}}
+{{- $names := list }}{{ range .Values.extraVolumes }}{{ $names = append $names .name }}{{ end }}
+{{- $mounts := list }}{{ range .Values.extraVolumeMounts }}{{ if has .name $names }}{{ $mounts = append $mounts . }}{{ end }}{{ end -}}
 Mirabase {{ .Chart.AppVersion }} is installed as {{ include "mirabase.fullname" . }}.
 
 API: {{ if .Values.ingress.enabled }}https://{{ .Values.ingress.host }}{{ else }}kubectl port-forward svc/{{ include "mirabase.fullname" . }} 4010:{{ .Values.service.port }}{{ end }}
@@ -7,12 +10,12 @@ MIRABASE_DEVELOPER_BOOTSTRAP_DATABASE_URL (the owner connection string), so that
 line; it uses the chart's image pull Secrets{{ if .Values.extraVolumes }} and mounts extraVolumes, for a private certificate authority{{ end }}:
 
   kubectl run mirabase-bootstrap --namespace {{ .Release.Namespace }} --rm -i --restart=Never --image={{ include "mirabase.image" . }} --overrides='{"apiVersion": "v1", "spec": {
-    "enableServiceLinks": false, "imagePullSecrets": {{ toJson .Values.imagePullSecrets }}, "containers": [{"name": "mirabase-bootstrap", "image": "{{ include "mirabase.image" . }}",
+    "enableServiceLinks": false, "imagePullSecrets": {{ toJson .Values.imagePullSecrets | replace "'" "'\\''" }}, "containers": [{"name": "mirabase-bootstrap", "image": "{{ include "mirabase.image" . }}",
     "command": ["node", "dist/ops/developer-bootstrap-cli.js", "--tenant", "my-org", "--key-name", "admin"],
     "env": [{"name": "MIRABASE_DEVELOPER_API", "value": "on"}
-    {{- range .Values.extraEnv }}{{ if eq .name "NODE_EXTRA_CA_CERTS" }}, {{ toJson . }}{{ end }}{{ end }}],
+    {{- range .Values.extraEnv }}{{ if eq .name "NODE_EXTRA_CA_CERTS" }}, {{ toJson . | replace "'" "'\\''" }}{{ end }}{{ end }}],
     "envFrom": [{"secretRef": {"name": "{{ include "mirabase.migrationSecretName" . }}"}}]
-    {{- if .Values.extraVolumes }}, "volumeMounts": {{ toJson .Values.extraVolumeMounts }}}], "volumes": {{ toJson .Values.extraVolumes }}{{ else }}}]{{ end }}}}'
+    {{- if .Values.extraVolumes }}, "volumeMounts": {{ toJson $mounts | replace "'" "'\\''" }}}], "volumes": {{ toJson .Values.extraVolumes | replace "'" "'\\''" }}{{ else }}}]{{ end }}}}'
 
 The key is in the one JSON line it prints (.key.token); nothing else keeps a copy. Add "--recover" to the command list
 to issue a new key for that tenant's administrator if the root key is lost.

@@ -119,6 +119,7 @@ jobs:
           grep -q '^embeddings *ok *local:qwen3-embedding-0.6b, 1024 dimensions' "$RUNNER_TEMP/models.txt"
           smoke embeddings
       - name: Back up, lose the files, restore
+        timeout-minutes: 10
         run: deploy/helm/mirabase/ci/restore-drill.sh "$RUNNER_TEMP/root-key.json"
       - name: What the cluster says (on failure)
         if: failure()

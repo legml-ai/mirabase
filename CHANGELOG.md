@@ -173,6 +173,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Self-hosting on Kubernetes: the helper pod of `scripts/self-host-k8s.sh` uses `postgres:17-alpine` when
   `MIRABASE_OPS_PG_IMAGE` names no image; it used `postgres:17`. An image you name yourself has to be Alpine-based for
   `sslmode=verify-full`, because the Debian one contains no public certificate authorities.
+- Self-hosting on Kubernetes: `self-host-k8s.sh restore --secrets` keeps the current database connection strings (every
+  `*_DATABASE_URL`) and puts back everything else. It used to put back the backup's connection strings too, so restoring
+  a backup into a second release wrote to the database of the first.
 
 ### Fixed
 
@@ -340,6 +343,14 @@ Template for each release. Keep the headings in this order and leave out the emp
   `pg_dump` refuses tables with row-level security to their owner. It now dumps with a role of its own, which you create
   once and name as `MIRABASE_BACKUP_DATABASE_URL` in the migration Secret (docs/self-hosting.md, "Database roles"), and
   checks that role before it stops the engine.
+- Self-hosting on Kubernetes: `self-host-k8s.sh backup` could mark a backup `COMPLETE` although the database dump or the
+  storage archive was cut off (when the connection to the pod broke on a cluster or proxy without WebSockets), or
+  although a key of a Secret could not be read. It now fails in these cases. Backups made earlier are worth a check:
+  `pg_restore --file=/dev/null database.dump` and `tar -tzf storage.tgz` read them to the end.
+- Self-hosting on Kubernetes: `self-host-k8s.sh restore` never finished, with the engine stopped, when the dump held more
+  than about 200 KB, which about ten files are enough for. It could also report success although the connection had
+  broken and the database was unchanged. A default privilege or publication of the database administrator, or an owner
+  role whose name has a capital letter, no longer makes it fail.
 - Self-hosting on Kubernetes: `self-host-k8s.sh restore` could leave out tables without saying so, because the end of its
   list of objects was lost on the way into the pod; gave the engine more privileges on the restored tables than the
   migrations do, after which it refused to start; and failed on a storage volume whose root directory belongs to another

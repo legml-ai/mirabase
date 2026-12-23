@@ -12,8 +12,8 @@ cat > "$tmp/list" <<'LIST'
 ; Archive created at 2026-12-23 00:00:00 UTC
 ;
 9; 2615 16390 SCHEMA - extensions postgres
-2; 3079 16391 EXTENSION - pg_trgm 
-4100; 0 0 COMMENT - EXTENSION pg_trgm 
+2; 3079 16391 EXTENSION - pg_trgm
+4100; 0 0 COMMENT - EXTENSION pg_trgm
 4101; 0 0 ACL - SCHEMA public postgres
 230; 1259 16500 TABLE public entries mirabase_owner
 4102; 0 0 COMMENT public TABLE entries mirabase_owner

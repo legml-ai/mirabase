@@ -346,8 +346,8 @@ export function developerTool<Schema extends z.ZodType, Name extends string>(spe
 
 /** A value that becomes one segment of a `/v2` path (`path-segment.ts`): `.` and `..` are refused. */
 const Segment = z.string().min(1).max(256).refine(isSafePathSegment, UNSAFE_SEGMENT_MESSAGE)
-const SpaceRef = Segment.optional().describe("Space id or ext:<external_id>. Omit for default Space.")
-const FilePath = z.string().min(1).max(4096).describe("Absolute path, e.g. /notes/plan.md.")
+const SpaceRef = Segment.optional().describe("Id or ext:<external_id>; omit for default Space.")
+const FilePath = z.string().min(1).max(4096).describe("Absolute, e.g. /notes/plan.md.")
 const IdempotencyKey = z.string().min(1).max(256).optional().describe("Reuse only to retry this exact call (24 h).")
 const IfMatch = z.string().min(1).max(256).optional().describe("Last-read etag; 412 precondition_failed if file changed.")
 const Wait = z.number().int().min(1).max(10).optional().describe("Max seconds to wait for indexing; write commits either way.")
@@ -390,7 +390,7 @@ const Window = {
   offset: z.number().int().min(0).optional().describe("Previous content_window.next_offset (view text)."),
   max_chars: z.number().int().min(1).max(100_000).optional().describe("Window size, default 16000 (view text)."),
 }
-const View = z.enum(["text", "meta", "table"]).optional().describe("text (default), table or meta.")
+const View = z.enum(["text", "meta", "table"]).optional().describe("Default text.")
 
 export function spacePath(spaceId: string | undefined, rest: string): string {
   return `/v2/spaces/${pathSegment(spaceId ?? "default")}/${rest}`
@@ -817,7 +817,7 @@ const BRANCH_CHANGE_ACTIONS = ["open", "checkpoint", "rollback", "merge", "aband
 
 const BRANCHES_READ = z.object({
   space_id: SpaceRef,
-  action: z.enum(BRANCH_READ_ACTIONS).describe("list, get, diff (changes against main) or checkpoints."),
+  action: z.enum(BRANCH_READ_ACTIONS).describe("diff: against main."),
   branch: Segment.optional().describe("Branch id or name; all actions but list."),
   path: FilePath.optional().describe("diff only: file or directory scope."),
   cursor: Cursor,
@@ -891,7 +891,7 @@ function changeBranch(context: DeveloperToolContext, input: z.output<typeof BRAN
 
 const PROPOSALS_READ = z.object({
   space_id: SpaceRef,
-  action: z.enum(["list", "get", "diff"]).describe("list (one Space), get or diff (one proposal)."),
+  action: z.enum(["list", "get", "diff"]).describe("list: one Space."),
   proposal_id: Id.optional().describe("get and diff."),
   status: z.enum(["open", "approved", "rejected", "withdrawn"]).optional().describe("list: one status, default open."),
   against: z.enum(["base", "latest"]).optional().describe("diff: against starting version (base, default) or latest."),

@@ -9,7 +9,7 @@ import { availableLeanMcpTools, leanMcpInstructions } from "./lean-tools.js"
 // The resident cost of the developer MCP: tool definitions are resent with every tool listing and the instructions on
 // every connection, so an agent pays them on every turn. These budgets fail when a change makes them grow; raise one
 // only on purpose, with the new number in the commit message; the commit history of this file has the earlier figures.
-// Last measured (cl100k): every toolset 8,976 tokens, core 4,517, core+history 7,078, core+memory 5,278,
+// Last measured (cl100k): every toolset 8,907 tokens, core 4,487, core+history 7,013, core+memory 5,248,
 // lean 2,252 (2,195 before mira_save took `message` and `base_version_id` for a file's version).
 // Instructions (agent guide, `agent-guide.ts`): lean 259, full 743 with the knowledge layer on (777 at the largest
 // toolset subset). They grew from 220 and 600 on purpose: both now say what Mirabase is, that only `hint` fields are
@@ -41,10 +41,10 @@ describe("resident token budget of the developer MCP", () => {
   })
 
   test.each([
-    [undefined, 8_980],
-    [["core"], 4_530],
-    [["core", "history"], 7_080],
-    [["core", "memory"], 5_280],
+    [undefined, 8_920],
+    [["core"], 4_500],
+    [["core", "history"], 7_025],
+    [["core", "memory"], 5_250],
   ] as const)("toolsets %j: tool list within %i tokens", (toolsets, budget) => {
     expect(tokens(availableDeveloperMcpTools(AGENT, LANES, FEATURES, LATEST, toolsets as readonly DeveloperMcpToolset[] | undefined))).toBeLessThanOrEqual(budget)
   })
@@ -111,7 +111,7 @@ describe("resident token budget with the knowledge layer on", () => {
 })
 
 /**
- * Last measured (cl100k), with dreaming and knowledge on: full list 10,001, knowledge toolset 1,139. The commit history
+ * Last measured (cl100k), with dreaming and knowledge on: full list 10,038, knowledge toolset 1,133. The commit history
  * of this file has the earlier figures.
  */
-const KNOWLEDGE_BUDGET = { full: 10_120, knowledge: 1_175 }
+const KNOWLEDGE_BUDGET = { full: 10_050, knowledge: 1_145 }

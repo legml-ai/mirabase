@@ -660,7 +660,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 description: Directory to list; omit for root.
@@ -713,13 +713,13 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
-                description: Absolute path, e.g. /notes/plan.md.
+                description: Absolute, e.g. /notes/plan.md.
               view:
-                description: text (default), table or meta.
+                description: Default text.
                 type: string
                 enum:
                   - text
@@ -760,11 +760,11 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
-                description: Absolute path, e.g. /notes/plan.md.
+                description: Absolute, e.g. /notes/plan.md.
               entry_id:
                 description: Instead of path.
                 type: string
@@ -797,7 +797,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
@@ -845,11 +845,11 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
-                description: Absolute path, e.g. /notes/plan.md.
+                description: Absolute, e.g. /notes/plan.md.
               edits:
                 type: array
                 items:
@@ -901,11 +901,11 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
-                description: Absolute path, e.g. /notes/plan.md.
+                description: Absolute, e.g. /notes/plan.md.
               if_match:
                 description: Last-read etag; 412 precondition_failed if file changed.
                 type: string
@@ -1145,7 +1145,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               days:
                 description: Lookback days, default 7.
@@ -1305,7 +1305,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               session_id:
                 type: string
@@ -1363,7 +1363,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               text:
                 type: string
@@ -1406,7 +1406,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               url:
                 type: string
@@ -1449,7 +1449,7 @@ paths:
                 type: string
                 description: entry_id of a search hit, context item or citation.
               view:
-                description: text (default), table or meta.
+                description: Default text.
                 type: string
                 enum:
                   - text
@@ -1662,7 +1662,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               limit:
                 description: Page size, default 50.
@@ -1739,11 +1739,11 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
-                description: Absolute path, e.g. /notes/plan.md.
+                description: Absolute, e.g. /notes/plan.md.
               lineage:
                 description: true lists each version's origin instead.
                 type: boolean
@@ -1782,11 +1782,11 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
-                description: Absolute path, e.g. /notes/plan.md.
+                description: Absolute, e.g. /notes/plan.md.
               from:
                 type: string
                 description: Older version_id.
@@ -1831,11 +1831,11 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               path:
                 type: string
-                description: Absolute path, e.g. /notes/plan.md.
+                description: Absolute, e.g. /notes/plan.md.
               version_id:
                 type: string
                 description: Version to restore, from mira.files.history.
@@ -1863,7 +1863,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               operations:
                 type: array
@@ -1919,7 +1919,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               action:
                 type: string
@@ -1928,7 +1928,7 @@ paths:
                   - get
                   - diff
                   - checkpoints
-                description: list, get, diff (changes against main) or checkpoints.
+                description: "diff: against main."
               branch:
                 description: Branch id or name; all actions but list.
                 type: string
@@ -1959,7 +1959,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               action:
                 type: string
@@ -1995,7 +1995,7 @@ paths:
                 type: array
                 items:
                   type: string
-                  description: Absolute path, e.g. /notes/plan.md.
+                  description: Absolute, e.g. /notes/plan.md.
               on_conflict:
                 description: "merge: for paths main changed meanwhile. Default abort."
                 type: string
@@ -2022,7 +2022,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               action:
                 type: string
@@ -2030,7 +2030,7 @@ paths:
                   - list
                   - get
                   - diff
-                description: list (one Space), get or diff (one proposal).
+                description: "list: one Space."
               proposal_id:
                 description: get and diff.
                 type: string
@@ -2186,7 +2186,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               scope:
                 description: project (default), or agent for readable private Agent memories.
@@ -2242,7 +2242,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               budget_tokens:
                 description: Text token budget, default 800.
@@ -2280,7 +2280,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               query:
                 description: Semantic query (question or topic).
@@ -2377,7 +2377,7 @@ paths:
             type: object
             properties:
               space_id:
-                description: Space id or ext:<external_id>. Omit for default Space.
+                description: Id or ext:<external_id>; omit for default Space.
                 type: string
               entry_id:
                 type: string

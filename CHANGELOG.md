@@ -132,6 +132,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Changed
 
+- MCP: shorter descriptions of `space_id`, `path`, `view` and of `action` on `mira.branches` and `mira.proposals` save 69
+  tokens (cl100k) in the tool list of `/mcp` with every toolset. Tools, parameters and accepted values are the same.
 - Queue: a worker claims only jobs of the stages it knows. During a rolling upgrade, and after a rollback, the jobs of a
   stage that a newer release added wait for a newer worker. If a worker dies with such a job and no newer one takes it
   back within five minutes, it returns to the queue. Before, an older worker claimed such a job, could not read it, and

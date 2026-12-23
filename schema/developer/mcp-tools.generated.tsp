@@ -58,7 +58,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
@@ -128,15 +128,15 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
             type: "string",
-            description: "Absolute path, e.g. /notes/plan.md.",
+            description: "Absolute, e.g. /notes/plan.md.",
           },
           view: #{
-            description: "text (default), table or meta.",
+            description: "Default text.",
             type: "string",
             `enum`: #["text", "meta", "table"],
           },
@@ -184,12 +184,12 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
             type: "string",
-            description: "Absolute path, e.g. /notes/plan.md.",
+            description: "Absolute, e.g. /notes/plan.md.",
           },
           entry_id: #{
             description: "Instead of path.",
@@ -232,7 +232,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
@@ -293,12 +293,12 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
             type: "string",
-            description: "Absolute path, e.g. /notes/plan.md.",
+            description: "Absolute, e.g. /notes/plan.md.",
           },
           edits: #{
             type: "array",
@@ -363,12 +363,12 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
             type: "string",
-            description: "Absolute path, e.g. /notes/plan.md.",
+            description: "Absolute, e.g. /notes/plan.md.",
           },
           if_match: #{
             description: "Last-read etag; 412 precondition_failed if file changed.",
@@ -657,7 +657,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           days: #{
@@ -848,7 +848,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           session_id: #{
@@ -920,7 +920,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           text: #{
@@ -981,7 +981,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           url: #{
@@ -1042,7 +1042,7 @@ namespace MirabaseDev {
             description: "entry_id of a search hit, context item or citation.",
           },
           view: #{
-            description: "text (default), table or meta.",
+            description: "Default text.",
             type: "string",
             `enum`: #["text", "meta", "table"],
           },
@@ -1292,7 +1292,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           limit: #{
@@ -1393,12 +1393,12 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
             type: "string",
-            description: "Absolute path, e.g. /notes/plan.md.",
+            description: "Absolute, e.g. /notes/plan.md.",
           },
           lineage: #{
             description: "true lists each version's origin instead.",
@@ -1449,12 +1449,12 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
             type: "string",
-            description: "Absolute path, e.g. /notes/plan.md.",
+            description: "Absolute, e.g. /notes/plan.md.",
           },
           from: #{
             type: "string",
@@ -1508,12 +1508,12 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           path: #{
             type: "string",
-            description: "Absolute path, e.g. /notes/plan.md.",
+            description: "Absolute, e.g. /notes/plan.md.",
           },
           version_id: #{
             type: "string",
@@ -1547,7 +1547,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           operations: #{
@@ -1613,13 +1613,13 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           action: #{
             type: "string",
             `enum`: #["list", "get", "diff", "checkpoints"],
-            description: "list, get, diff (changes against main) or checkpoints.",
+            description: "diff: against main.",
           },
           branch: #{
             description: "Branch id or name; all actions but list.",
@@ -1659,7 +1659,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           action: #{
@@ -1698,7 +1698,7 @@ namespace MirabaseDev {
             type: "array",
             items: #{
               type: "string",
-              description: "Absolute path, e.g. /notes/plan.md.",
+              description: "Absolute, e.g. /notes/plan.md.",
             },
           },
           on_conflict: #{
@@ -1730,13 +1730,13 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           action: #{
             type: "string",
             `enum`: #["list", "get", "diff"],
-            description: "list (one Space), get or diff (one proposal).",
+            description: "list: one Space.",
           },
           proposal_id: #{
             description: "get and diff.",
@@ -1913,7 +1913,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           scope: #{
@@ -1974,7 +1974,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           budget_tokens: #{
@@ -2021,7 +2021,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           query: #{
@@ -2138,7 +2138,7 @@ namespace MirabaseDev {
         type: "object",
         properties: #{
           space_id: #{
-            description: "Space id or ext:<external_id>. Omit for default Space.",
+            description: "Id or ext:<external_id>; omit for default Space.",
             type: "string",
           },
           entry_id: #{

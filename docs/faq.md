@@ -62,7 +62,7 @@ Your code can: both run the same API, so only the address and the key change. Yo
 
 ### Does Mirabase have an MCP server?
 
-Yes. The engine serves an MCP server at `/mcp`, with toolsets to list fewer tools and a smaller set of six tools at `/mcp/lean`. There are configurations and an installer for Claude Code, Codex, Cursor, Windsurf, VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5). See [MCP](mcp.md).
+Yes. The engine serves an MCP server at `/mcp`, with toolsets to list fewer tools and a smaller set of six tools at `/mcp/lean`. There are configurations and an installer for Claude Code, Codex, Cursor, Devin Desktop (formerly Windsurf), VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5). See [MCP](mcp.md).
 
 ### How do I give Claude Code or Codex memory across sessions?
 
@@ -74,7 +74,7 @@ TypeScript (`@mirabase/sdk`), Python (`mirabase`) and Go, plus a Go CLI that mou
 
 ### Which agent frameworks are supported?
 
-In TypeScript: the Vercel AI SDK, LangChain.js, LangGraph.js, the OpenAI Agents SDK and Mastra. In Python: LangChain, LangGraph, LlamaIndex, the OpenAI Agents SDK, CrewAI and Google ADK (not on PyPI yet). Strands Agents connects over MCP, without a package. See [Framework integrations](integrations.md).
+In TypeScript: the Vercel AI SDK, LangChain.js, LangGraph.js, the OpenAI Agents SDK and Mastra. In Python: LangChain, LangGraph, LlamaIndex, the OpenAI Agents SDK, CrewAI and Google ADK (not on PyPI yet). Strands Agents connects over MCP, without a package. For Open Multi-Agent (TypeScript) there is a store in one file that you copy. See [Framework integrations](integrations.md).
 
 ### Can I move from Mem0, Zep, Letta, Hindsight or another memory system?
 

@@ -891,7 +891,7 @@ export function availableLeanMcpTools(auth: AuthContext, lanes: CloudApiLanes, p
   return LEAN_MCP_TOOLS
     .filter((candidate) => servesLane(lanes, candidate.lane))
     .filter((candidate) => oauth || hasCapability(auth, candidate.requiredCapability))
-    .filter((candidate) => !viewerOnly || worksForViewer(candidate))
+    .filter((candidate) => !viewerOnly || worksForViewer(candidate, auth))
     .map(({ name, title, description, inputSchema, outputSchema, annotations }) => ({
       name, title, description, inputSchema, ...(structured && outputSchema !== undefined ? { outputSchema } : {}), annotations,
     }))
@@ -910,6 +910,8 @@ export function leanMcpTool(name: string, lanes: CloudApiLanes): DeveloperMcpToo
  */
 export function leanMcpInstructions(auth: AuthContext, directory?: SpaceDirectory, viewerOnly = false): string {
   const write = hasCapability(auth, "knowledge:write") && !viewerOnly
+  // A person who is only a viewer can still forget their own account memories.
+  const forgetsOwn = viewerOnly && hasCapability(auth, "knowledge:write") && worksForViewer({ name: "mira_forget", requiredCapability: "knowledge:write" }, auth)
   const cues = AGENT_GUIDE.recallCues.zh.join("/")
   return [
     AGENT_GUIDE.intro,
@@ -922,6 +924,8 @@ export function leanMcpInstructions(auth: AuthContext, directory?: SpaceDirector
       : viewerOnly ? `- ${VIEWER_LINE}`
         : "- This connection is read-only. If the user asks to save, call mira_list_spaces and relay its read_only hint.",
     "- mira_list_spaces when asked what Mirabase does or how to use it; pass space to stay in one.",
-    write ? "- mira_read opens an item; mira_forget when asked." : "- mira_read opens an item.",
+    write ? "- mira_read opens an item; mira_forget when asked."
+      : forgetsOwn ? "- mira_read opens an item; mira_forget when asked, only for this person's account memories."
+        : "- mira_read opens an item.",
   ].join("\n")
 }

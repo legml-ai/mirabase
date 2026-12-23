@@ -481,6 +481,46 @@ describe("email body", () => {
     expect(parsed.content.endsWith("\n\nthe first text of the message")).toBe(true)
   })
 
+  test.each(["", " \n"])("a boundary with a colon is found without an empty line above its first delimiter (%j)", async (separator) => {
+    const parsed = await readMail(`From: a@example.com\nSubject: s\nContent-Type: multipart/mixed; boundary="Multipart_10:20:30-1"\n${separator}${PARTS.replaceAll("--M", "--Multipart_10:20:30-1")}`)
+    expect(parsed.content.endsWith("\n\nbody text,")).toBe(true)
+    expect(parsed.files).toEqual(["a.pdf"])
+  })
+
+  test.each(["base64", "quoted-printable"].flatMap((encoding) =>
+    ["iso-2022-kr", "iso-2022-cn", "hz-gb-2312"].map((name) => [encoding, name] as const),
+  ))("a charset that cannot be decoded, named in the <meta> tag of a %s text (%s), costs no ASCII text and is recorded", async (encoding, name) => {
+    const html = `<html><head><meta http-equiv="Content-Type" content="text/html; charset=${name}"></head><body><p>Hello Mr Kim</p></body></html>`
+    const body = encoding === "base64" ? Buffer.from(html).toString("base64") : html.replaceAll("=", "=3D")
+    const parsed = await readMail(`From: a@example.com\nSubject: s\nContent-Type: text/html\nContent-Transfer-Encoding: ${encoding}\n\n${body}\n`)
+    expect(parsed.content.endsWith("\n\nHello Mr Kim")).toBe(true)
+    expect(parsed.notes).toContain("charset that cannot be decoded")
+  })
+
+  test.each(["iso-2022-kr", "iso-2022-cn", "hz-gb-2312"].flatMap((name) => [
+    `charset*=us-ascii'en'${name}`, `charset*=''${name}`, `charset*0*=us-ascii'en'${name}`, `charset*0=${name}`,
+    `charset=" ${name} "`, `charset="${name}"`, `charset=${name.toUpperCase()}`, `format=fixed;\n\tcharset=" ${name} "`,
+  ]))("a charset that cannot be decoded, spelled %j, costs no ASCII text and is recorded", async (parameter) => {
+    for (const [type, body] of [["plain", "Hello Mr Kim"], ["html", "<p>Hello Mr Kim</p>"]] as const) {
+      const parsed = await readMail(`From: a@example.com\nSubject: s\nContent-Type: text/${type}; ${parameter}\n\n${body}`)
+      expect(parsed.content.endsWith("\n\nHello Mr Kim")).toBe(true)
+      expect(parsed.notes).toContain("charset that cannot be decoded")
+    }
+  })
+
+  test("a charset that cannot be decoded, named in the next part, does not change how a part is read", async () => {
+    const parsed = await readMail(`From: a@example.com\nSubject: s\n${TYPE}\n--M\nContent-Type: text/html\n\n<p>会议纪要</p>\n`
+      + "--M\nContent-Type: text/html\n\n<meta charset=iso-2022-kr><p>Hello Mr Kim</p>\n--M--\n")
+    expect(parsed.content).toContain("会议纪要")
+    expect(parsed.content).toContain("Hello Mr Kim")
+  })
+
+  test("a subject that quotes a charset parameter keeps it", async () => {
+    const parsed = await readMail("From: a@example.com\nSubject: mail with charset=iso-2022-kr is empty\nContent-Type: text/plain\n\nbody text")
+    expect(parsed.title).toBe("mail with charset=iso-2022-kr is empty")
+    expect(parsed.notes).toBe("")
+  })
+
   test("a line of base64 without a digit or a small letter is no header either", async () => {
     const parsed = await readMail(`From: a@example.com\nContent-Transfer-Encoding: base64\nSubject: s\n${"QUJD".repeat(19)}\n${"QUJD".repeat(3)}\n`)
     expect(parsed.title).toBe("s")

@@ -80,7 +80,12 @@ const BOUNDARY = /;\s*boundary\s*=\s*(?:"([^"]*)"|([^\s;]+))/iu
 const ENCODED_OR_ATTACHED = /^content-(?:transfer-encoding:[ \t]*(?:base64|quoted-printable)|disposition:[ \t]*attachment)/iu
 // postal-mime decodes a text in one of these charsets, English words included, to a single U+FFFD.
 const UNREADABLE_CHARSET = "(?:(?:cs)?iso-?2022-?kr|iso-2022-cn(?:-ext)?|hz-gb-2312)(?![\\w-])"
-const UNREADABLE_CHARSET_NAMED = new RegExp(`(=\\?|\\bcharset\\s*=\\s*["']?)${UNREADABLE_CHARSET}`, "giu")
+const UNREADABLE_CHARSET_IN_WORD = new RegExp(`(=\\?)${UNREADABLE_CHARSET}`, "giu")
+// `charset=" iso-2022-kr "` and `charset*=us-ascii'en'iso-2022-kr` (RFC 2231) name it, too.
+const UNREADABLE_CHARSET_IN_TYPE =
+  new RegExp(`(\\bcharset\\s*(?:\\*0?\\*?\\s*)?=[\\s"']*(?:[^\\s"';=]{0,64}'[^\\s"';=]{0,64}')?)${UNREADABLE_CHARSET}`, "giu")
+const CONTENT_TYPE_FIELD = /^content-type:.*(?:\n[ \t].*)*/gimu
+const CHARSET_PARAMETER = /charset\s*(?:\*\d*\*?\s*)?=/iu
 const UNREADABLE_CHARSET_IN_META = new RegExp(`<meta\\b[^<>]*\\bcharset\\s*=["'\\s]*${UNREADABLE_CHARSET}`, "iu")
 // postal-mime refuses a message with more header bytes, of which every line counts for 64, more parts or more addresses
 // in forwarded messages. Its own limits (2 MiB, 10,000 and 10,000) are for the whole message, which a list digest of a
@@ -116,6 +121,16 @@ function namedBoundary(type: string): string | undefined {
 /** Whether an HTML text names a charset in a <meta> tag that is not UTF-8 or UTF-16; postal-mime reads its first 1,024 bytes. */
 function namesCharsetInMeta(body: string): boolean {
   return /<meta\b[^<>]*\bcharset\s*=(?!["'\s]*utf-?(?:8|16))/iu.test(body)
+}
+
+/** The first 1,024 bytes of a part's text, without its transfer encoding. `source` starts at the empty line. */
+function startOfText(headers: string, source: string): string {
+  const body = source.replace(/^\r*\n/u, "")
+  const has = (field: RegExp): boolean => headers.split("\n").some((line) => field.test(line))
+  if (has(BASE64_FIELD)) return Buffer.from(body, "base64").toString("latin1").slice(0, 1024)
+  if (!has(QUOTED_PRINTABLE_FIELD)) return body.slice(0, 1024)
+  return body.replace(/=[ \t]*\r*\n/gu, "")
+    .replace(/=([\dA-F]{2})/giu, (_encoded, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))).slice(0, 1024)
 }
 
 type HeaderBlock = {
@@ -209,10 +224,12 @@ function readableHeaders(lines: string[], defaultType: string, body: string): He
     boundary = namedBoundary(type)
     // `boundary*=` and `boundary*0=` name one, too; postal-mime reads it.
     if (boundary === undefined && !/;\s*boundary\*/iu.test(type)) {
-      boundary = /(?:^|\n)--([^"\r\n]+)\r*\n(?=content-)/iu.exec(body)?.[1]?.trimEnd()
+      boundary = /(?:^|\n)--([^"\r\n]+)\r*\n(?=content-)/iu.exec(body.slice(0, 1024))?.[1]?.trimEnd()
       if (boundary !== undefined) headers.splice(from, to - from, `Content-Type: ${type}; boundary="${boundary}"\n`)
     }
   }
+  // A delimiter with a colon in it (`--Multipart_10:20:30`) has the form of a field; only an empty line ends the headers.
+  if (end > 0 && below.length > 0 && end === lines.length && HEADER_LINE.test(below[0] ?? "")) headers.push("\n")
   return {
     headers: headers.join(""),
     rest: [...lines.slice(end), ...below].join(""),
@@ -268,11 +285,14 @@ function rewriteHeaders(
       headerBytes += Math.max(line.length, 64)
       if (headerBytes > LIMITS.maxHeadersSize) return undefined
     }
-    const body = source.slice(at, at + 1024)
+    const body = source.slice(at, at + 4096)
     const block = readableHeaders(lines, type, body)
     blocks += 1
     if (blocks > LIMITS.maxPartCount) return undefined
-    let headers = change(block, body, blocks === 1)
+    // The next part is not the text of this one: a <meta> tag there says nothing about the charset here.
+    const bodyLines = body.split("\n")
+    const next = bodyLines.findIndex((bodyLine) => delimiterOf(bodyLine) !== undefined)
+    let headers = change(block, next === -1 ? body : bodyLines.slice(0, next).join("\n"), blocks === 1)
     if (block.boundary !== undefined) {
       const value = `--${block.boundary}`
       const same = open.get(value) ?? []
@@ -324,8 +344,9 @@ function withReadableHeaders(bytes: Uint8Array): { readonly bytes: Uint8Array; r
   const source = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1")
   let unreadableCharset = false
   const repaired = rewriteHeaders(source, (block, body) => {
-    let headers = block.headers.replace(UNREADABLE_CHARSET_NAMED, "$1us-ascii")
-    if (/^text\/html/iu.test(block.type) && !/charset\*?\s*=/iu.test(block.type) && UNREADABLE_CHARSET_IN_META.test(body)) {
+    let headers = block.headers.replace(UNREADABLE_CHARSET_IN_WORD, "$1us-ascii")
+      .replace(CONTENT_TYPE_FIELD, (field) => field.replace(UNREADABLE_CHARSET_IN_TYPE, "$1us-ascii"))
+    if (/^text\/html/iu.test(block.type) && !CHARSET_PARAMETER.test(block.type) && UNREADABLE_CHARSET_IN_META.test(startOfText(block.headers, body))) {
       headers = withParameter(headers, "charset=us-ascii")
     }
     if (headers !== block.headers) unreadableCharset = true
@@ -341,7 +362,7 @@ function withDeclaredCharset(bytes: Uint8Array, charset: string): Uint8Array | u
   const patched = rewriteHeaders(source, ({ headers, type }, body, isFirst) => {
     // The message has no Content-Type at all (RFC default text/plain): add one at the top.
     if (isFirst && !/^content-type:/imu.test(headers)) return `Content-Type: text/plain; charset=${charset}\r\n${headers}`
-    const isNamed = /charset\*?\s*=/iu.test(type) || (/^text\/html/iu.test(type) && namesCharsetInMeta(body))
+    const isNamed = CHARSET_PARAMETER.test(type) || (/^text\/html/iu.test(type) && namesCharsetInMeta(startOfText(headers, body)))
     return /^text\//iu.test(type) && !isNamed ? withParameter(headers, `charset=${charset}`) : headers
   })
   return patched === undefined || patched === source ? undefined : Uint8Array.from(Buffer.from(patched, "latin1"))

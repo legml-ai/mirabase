@@ -169,7 +169,9 @@ Template for each release. Keep the headings in this order and leave out the emp
   unpdf 3 (PDF.js 6.5): a glyph that carries its own combining mark, as in Thai, Hindi and Latin text with decomposed
   accents, no longer puts a space or a line break inside the word. A PDF in which the data of a page is damaged was
   refused; it is now stored with the text up to the damage, and the downgrade list names the page only when almost no
-  text of it is left. E-mail is read with postal-mime 4: recipients keep their order, the first of two `Subject` lines
+  text of it is left. In a malformed PDF whose Chinese, Japanese or Korean font has a predefined encoding and no font
+  descriptor, the text in that font is left out, its Latin letters and digits included; the Chinese, Japanese and Korean
+  characters came out as wrong letters before. E-mail is read with postal-mime 4: recipients keep their order, the first of two `Subject` lines
   counts, an HTML body that names its charset in a `<meta>` tag is read with it, a header line wrapped without
   indentation is kept as part of its field, a multipart message without a boundary is read, and so is a message saved as
   UTF-16. Of a text in the charsets iso-2022-kr, iso-2022-cn and hz-gb-2312, which postal-mime 4 does not decode, only

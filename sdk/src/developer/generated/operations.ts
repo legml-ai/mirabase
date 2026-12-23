@@ -1,5 +1,5 @@
 // Generated: do not edit. Regenerate with pnpm -C sdk codegen
-// spec sha256 b761d0ab93d5ed8545e9bb7cea99938fa840bf8021507dd1b8ef1ffda612b43d
+// spec sha256 b7e4ffb35ca6f2b1082bda50d1bedd551631a4ebe5d8ebfb5142c54303cc5034
 // overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 import type { RawResponse, RequestOptions, SendOperation } from "../http.js";
 import type { components, operations as Ops } from "./schema.js";
@@ -643,6 +643,7 @@ export type VersionDiff = components["schemas"]["DevVersionDiff"];
 export type VersionEdit = components["schemas"]["DevVersionEdit"];
 export type VersionEditKind = components["schemas"]["DevVersionEditKind"];
 export type VersionKind = components["schemas"]["DevVersionKind"];
+export type VersionProposal = components["schemas"]["DevVersionProposal"];
 export type VersionStatus = components["schemas"]["DevVersionStatus"];
 export type VersionWriter = components["schemas"]["DevVersionWriter"];
 export type VersionWrittenBy = components["schemas"]["DevVersionWrittenBy"];
@@ -1020,7 +1021,7 @@ export class DeveloperOperations {
   }
 
   /**
-   * List the versions of an Entry, newest first. Needs `knowledge:read`.
+   * List the versions of an Entry, newest first. A version with `proposal` is only a proposed change, never the current version; the Space owner and the Agent that wrote it see it in the list. Needs `knowledge:read`.
    * `GET /v2/entries/{entry_id}/versions`
    */
   entriesListVersions(input: { pathParams: NonNullable<Ops["Entries_listVersions"]["parameters"]["path"]>; query?: NonNullable<Ops["Entries_listVersions"]["parameters"]["query"]>; headers?: NonNullable<Ops["Entries_listVersions"]["parameters"]["header"]> }, options?: RequestOptions): Promise<Ops["Entries_listVersions"]["responses"][200]["content"]["application/json"]> {

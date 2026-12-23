@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen
-# spec sha256 b761d0ab93d5ed8545e9bb7cea99938fa840bf8021507dd1b8ef1ffda612b43d
+# spec sha256 b7e4ffb35ca6f2b1082bda50d1bedd551631a4ebe5d8ebfb5142c54303cc5034
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -4043,6 +4043,7 @@ class Version(TypedDict):
     written_by: Required[VersionWrittenBy | None]
     base_version_id: NotRequired[Id]
     stale_base: NotRequired[Literal[True]]
+    proposal: NotRequired[VersionProposal]
 
 
 class VersionDiff(TypedDict):
@@ -4073,6 +4074,13 @@ VersionEditKind: TypeAlias = Literal["create", "patch", "rewrite"]
 
 
 VersionKind: TypeAlias = Literal["create", "edit", "revert", "title", "proposal_accept", "branch_merge", "copy"]
+
+
+class VersionProposal(TypedDict):
+    """The proposal a version was written as. `GET /v2/proposals/{proposal_id}` returns it in full.
+    """
+    id: Required[Id]
+    status: Required[ProposalStatus]
 
 
 VersionStatus: TypeAlias = Literal["accepted", "processing", "published", "no_recallable_content", "failed", "discarded"]

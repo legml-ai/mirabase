@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen
-# spec sha256 b761d0ab93d5ed8545e9bb7cea99938fa840bf8021507dd1b8ef1ffda612b43d
+# spec sha256 b7e4ffb35ca6f2b1082bda50d1bedd551631a4ebe5d8ebfb5142c54303cc5034
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -501,7 +501,7 @@ class DeveloperOperations:
         return self._send(OPERATIONS["Entries_listCopies"], path_params={"entry_id": entry_id}, query={"cursor": cursor, "limit": limit}, headers={}, options=options)
 
     def entries_list_versions(self, *, entry_id: types.Id, cursor: types.Cursor | None = None, limit: int | None = None, options: RequestOptions | None = None) -> types.Page[types.Version]:
-        """List the versions of an Entry, newest first. Needs `knowledge:read`.
+        """List the versions of an Entry, newest first. A version with `proposal` is only a proposed change, never the current version; the Space owner and the Agent that wrote it see it in the list. Needs `knowledge:read`.
         
         `GET /v2/entries/{entry_id}/versions`
         """

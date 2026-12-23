@@ -52,7 +52,7 @@ Errors share one envelope:
 
 ## Several agents in one Space
 
-Agents that share a Space can name themselves to each other, see what the others changed, and stop overwriting each other.
+Agents that share a Space can name themselves to each other, see what the others changed, and stop overwriting each other. [Guide: several agents in one Space](guides/shared-space-agents.md) walks through it with two agents and `curl`.
 
 - **Display names.** An admin gives a principal a label with `display_name` on `POST /v2/principals` or `PATCH /v2/principals/{principal_id}` (1 to 64 characters after trimming, no control characters; `null` clears it). Renaming needs the same authority as changing the principal's capabilities, so an agent cannot rename itself and a read-only key cannot rename anyone. The name appears in `GET /v2/whoami`, on the actors of `GET /v2/spaces/{space_id}/activity` (`display_name`) and on change events (`actor_display_name`, `null` when unset). It is a label, not an identity: it is not unique, and permissions follow the principal id.
 - **Entry attributes.** Changing only an entry’s occurrence time, metadata or memory exclusion emits one `update` on the Space change feed and keeps the version id. Repeating the same values emits nothing. A new version that also changes attributes emits just the version’s event.

@@ -595,7 +595,7 @@ npx @mirabase/mcp install --hosts cursor --auth key --api-url "$MIRABASE_API_URL
 
 If an earlier version wrote your Cursor entry, run the installer again for the same address: it changes only the variable's name, and your other settings in the entry stay. A `mirabase` entry in Cursor's file that does not look like the installer's, such as one that starts a command, is left as it is, and the entry to add by hand is printed. The CLI below does the same.
 
-**Several agents.** Give each agent its own access, so you can see and revoke each one separately. With sign-in, each client signs in on its own and the console lists each connection under "Connected agents" with its Spaces and permissions. With keys, create one key per agent and run the installer once per client, each with its own variable:
+**Several agents.** Give each agent its own access, so you can see and revoke each one separately. [Guide: several agents in one Space](guides/shared-space-agents.md) shows two agents sharing files, step by step. With sign-in, each client signs in on its own and the console lists each connection under "Connected agents" with its Spaces and permissions. With keys, create one key per agent and run the installer once per client, each with its own variable:
 
 ```bash
 npx @mirabase/mcp install --hosts claude-code --auth key --key-env CLAUDE_MIRABASE_KEY

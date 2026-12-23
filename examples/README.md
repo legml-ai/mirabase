@@ -26,6 +26,7 @@ project's `.env`, and pass the same `-p <name>` to every `docker compose` comman
 | `quickstart.mjs` | Write, conditional edit, revert and search with the TypeScript SDK (`npm install --prefix examples --no-save --no-package-lock @mirabase/sdk`, then `node examples/quickstart.mjs`; without that package it uses the SDK built from this checkout) |
 | `quickstart.py` | The same with the Python SDK (`python3 -m venv .venv && . .venv/bin/activate && pip install mirabase && python3 examples/quickstart.py`; Debian, Ubuntu and Homebrew Python refuse `pip install` outside a virtual environment, PEP 668) |
 | `context-pool.mjs` | One request over two Spaces returns three facts, each with the version it came from, in 500 tokens. It needs the SDK and an engine built from this checkout ([steps](../docs/context-pool.md)) |
+| `skip-held-passages/session.mjs` | Four agent sessions, each ask made with and without `have_pack_ids`: tokens, repeated passages and facts side by side. It needs the SDK and an engine built from this checkout ([design](skip-held-passages/DESIGN.md)) |
 | `mcp.json` | An MCP client configuration for the starter (`http://127.0.0.1:4010`; use `4379` for the source stack). It reads the agent's own key from `AGENT_KEY`, never the root key: `./scripts/self-host.sh agent --starter` issues one ([MCP](../docs/mcp.md#give-the-agent-its-own-key)) |
 
 ## Offline examples

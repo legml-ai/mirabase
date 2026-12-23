@@ -67,6 +67,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- `have_pack_ids` on `POST /v2/retrieval/context`, on `mira.context` and in the TypeScript, Python and Go SDKs: name the
+  earlier packs whose text you still have, and passages they delivered in full are not sent again. `held` names them and
+  `omitted.held` counts them. A file with a new version is sent again (#228).
 - Integrations: `mirabase-hermes`, a memory provider for Hermes Agent, in development and held back from releases. It
   recalls memories with their source before a turn, and saves each turn to an outbox on disk before sending it, so
   closing Hermes or losing the connection does not lose it (#424).

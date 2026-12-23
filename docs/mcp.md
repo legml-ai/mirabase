@@ -707,7 +707,7 @@ To check, give the agent an issue that asks it to call `mira.whoami`; the result
 | `mira.files.card` | What a file holds without reading it: summary, outline with read offsets, memories distilled from it, table columns, related files (by path, or by `entry_id`) |
 | `mira.trash.list`, `mira.trash.restore`, `mira.entries.delete` | The trash: list it, restore from it, and move an Entry there by id (for content without a path, such as the source of a forgotten memory) |
 | `mira.search` | Ranked passages, optionally including memories |
-| `mira.context`, `mira.context.feedback` | A context pack for a task within `budget_tokens` (2,500 by default; `tier`, `detail` and `as_of` are optional), and feedback on which items were used |
+| `mira.context`, `mira.context.feedback` | A context pack for a task within `budget_tokens` (2,500 by default; `tier`, `detail` and `as_of` are optional; `have_pack_ids` names earlier packs whose passages are not sent again), and feedback on which items were used |
 | `mira.answer` | An answer with version-level citations, or an abstention |
 | `mira.memory.list`, `mira.memory.remember`, `mira.memory.correct`, `mira.memory.review`, `mira.memory.forget`, `mira.memory.restore` | Memories: list, write, correct and review them; forget one (hidden at once, restorable for 30 days by default) and restore it. `mira.memory.remember` requires `scope` (`agent`, `project` or `account`), `kind` and `text`; a call without `scope` is refused as invalid arguments (a `validation_error` tool result from protocol `2025-11-25` on, JSON-RPC `-32602` before it) |
 | `mira.memory.get` | One memory by id, with its sources. Listed only when dreaming, the optional background consolidation of memories, is on (`MIRABASE_MEMORY_DREAMING=on`). |

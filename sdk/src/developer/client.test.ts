@@ -588,6 +588,20 @@ describe("not live yet", () => {
     });
   });
 
+  test("context names the packs the caller still has and returns what was left out", async () => {
+    const held = [{ pack_id: "pack_1", citation_id: "c1", path: "/release/plan.md" }];
+    server.route("POST", "/v2/retrieval/context", {
+      json: { pack_id: "pack_2", items: [], held, omitted: { count: 0, max_score: null, held: 1 } },
+    });
+    const pack = await client().context("plan the release", { have_pack_ids: ["pack_1"] });
+    expect(JSON.parse(String(server.to("POST", "/v2/retrieval/context")[0]?.body))).toEqual({
+      task: "plan the release",
+      have_pack_ids: ["pack_1"],
+    });
+    expect(pack.held).toEqual(held);
+    expect(pack.omitted.held).toBe(1);
+  });
+
   test("answer retries a model failure with the same Idempotency-Key, so the repeat is not charged again", async () => {
     server.queue("POST", "/v2/retrieval/answer", apiError(502, "model_failed"));
     server.route("POST", "/v2/retrieval/answer", { json: { status: "answered", answer: "a [c1]", citations: [] } });

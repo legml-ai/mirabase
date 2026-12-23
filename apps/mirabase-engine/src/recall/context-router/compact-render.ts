@@ -248,19 +248,42 @@ export function compactTaskMemoryBlock(sections: readonly MemoryViewLine[]): str
   return ["Memory for this task:", ...sections.map((section, index) => compactMemoryLine(section, index, taskMemoryCitationId))].join("\n")
 }
 
+/** A passage left out because the caller holds it (`held-passages.ts`), with the origin its label showed. */
+export type HeldName = {
+  readonly citation_id: string
+  readonly path?: string | undefined
+  readonly url?: string | undefined
+  readonly title?: string | undefined
+}
+
+/**
+ * The line that names the passages left out because the caller holds them. Citation ids start again in every pack, so
+ * each is written as its label began there (`[c1] /demo/launch.md`), which is text the model can find. `count` includes
+ * the ones not named.
+ */
+export function heldLine(names: readonly HeldName[], count: number): string {
+  const rest = count - names.length
+  const more = rest <= 0 ? [] : [names.length === 0 ? `${String(rest)} ${rest === 1 ? "passage" : "passages"}` : `${String(rest)} more`]
+  return `Still relevant from earlier packs: ${[...names.map((name) => `[${name.citation_id}] ${name.path ?? name.url ?? name.title ?? ""}`), ...more].join("; ")}`
+}
+
 export function renderCompactContext(pack: {
   readonly items: readonly CompactItem[]
   readonly memory_view?: { readonly sections: readonly MemoryViewLine[] } | undefined
   readonly memory_for_task?: { readonly sections: readonly MemoryViewLine[] } | undefined
+  readonly held?: readonly HeldName[] | undefined
+  readonly omitted?: { readonly held?: number | undefined } | undefined
 }): string {
   const memories = pack.memory_view?.sections ?? []
   const forTask = pack.memory_for_task?.sections ?? []
+  const held = pack.omitted?.held ?? 0
   const blocks = [
     COMPACT_HEADER,
     ...(memories.length === 0 ? [] : [compactMemoryBlock(memories)]),
     ...(forTask.length === 0 ? [] : [compactTaskMemoryBlock(forTask)]),
     ...pack.items.map(compactItemBlock),
-    ...(memories.length === 0 && forTask.length === 0 && pack.items.length === 0 ? ["Nothing relevant was found."] : []),
+    ...(held === 0 ? [] : [heldLine(pack.held ?? [], held)]),
+    ...(memories.length === 0 && forTask.length === 0 && pack.items.length === 0 && held === 0 ? ["Nothing relevant was found."] : []),
     ...(pack.items.some((item) => item.detail === "pointer") ? [POINTER_NOTE] : []),
     ...(pack.items.some((item) => item.detail === "card") ? [CARD_NOTE] : []),
   ]

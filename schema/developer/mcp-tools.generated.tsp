@@ -534,6 +534,14 @@ namespace MirabaseDev {
             description: "Prior pack's memory_view_etag; omits unchanged memory_view.",
             type: "string",
           },
+          have_pack_ids: #{
+            description: "pack_ids still in this conversation; skips their passages.",
+            maxItems: 20,
+            type: "array",
+            items: #{
+              type: "string",
+            },
+          },
           filter: #{
             type: "object",
             description: "Any of: metadata (label: exact value or {any: [...]}; user_id reserved), source_types (array), occurred_from, occurred_to (RFC 3339).",

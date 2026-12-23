@@ -1,4 +1,5 @@
 import type { Queryable, Transaction } from "@mirabase/database"
+import { z } from "zod"
 
 import { authorizeAccountMemory, lockAccountMemory } from "../../memory-store/store.js"
 import { guardTenantLifecycleWrite } from "../../db/tenant-lifecycle-fence.js"
@@ -10,7 +11,9 @@ import { writeAttributionColumns } from "../../observability/provider-calls.js"
 import type { AuthContext } from "../../access/auth/index.js"
 import { TRACE_COUNTS_READABLE } from "../request-logs/trace-read.js"
 import type { CloudRetrievalOutcome } from "./retrieval-service.js"
-import { contextItemOriginMode, originOf, type WithItemOrigin } from "../../recall/context-router/item-origin.js"
+import type { RoutedItem } from "../../recall/context-router/assemble.js"
+import { sentTextOf, type HeldCitation } from "../../recall/context-router/held-passages.js"
+import { contextItemOriginMode, originOf } from "../../recall/context-router/item-origin.js"
 
 export type CloudRetrievalTraceMode = "retrieve" | "answer"
 
@@ -127,18 +130,20 @@ export async function persistCloudPageOnlyTrace(
   })
 }
 
-type TracedItem = { readonly entry_id: string; readonly version_id: string; readonly citation_id: string; readonly source: string } & WithItemOrigin
+type TracedItem = Pick<RoutedItem, "entry_id" | "version_id" | "citation_id" | "source"> & Parameters<typeof sentTextOf>[0]
 
 /**
  * One cited item of a context trace. Unless `MIRABASE_CONTEXT_ITEM_ORIGIN=off`, an item that knows its origin
  * (`recall/context-router/item-origin.ts`) also records the chunks, the code-point offset and the facts it was packed
- * from, so `processing/trace-origin.ts` can follow it back later. The trace read (`trace-read.ts`) picks its fields by
- * name and never returns this one.
+ * from, so `processing/trace-origin.ts` can follow it back later. `sent` is which part of the version the item delivered
+ * in full, for a later request that names this pack in `have_pack_ids` (`readHeldPacks`). The trace read
+ * (`trace-read.ts`) picks its fields by name and never returns either.
  */
 export function contextTraceCitations(engine: Engine, items: readonly TracedItem[]): readonly Readonly<Record<string, unknown>>[] {
   const recordOrigin = contextItemOriginMode(engine.env) !== "off"
   return items.map((item) => {
     const origin = recordOrigin ? originOf(item) : undefined
+    const sent = sentTextOf(item)
     return {
       entry_id: item.entry_id, version_id: item.version_id, citation_id: item.citation_id, source: item.source,
       ...(origin === undefined ? {} : {
@@ -147,8 +152,41 @@ export function contextTraceCitations(engine: Engine, items: readonly TracedItem
           ...(origin.textOffset === undefined ? {} : { text_offset: { ...origin.textOffset } }),
         },
       }),
+      ...(sent === undefined ? {} : { sent }),
     }
   })
+}
+
+const SentCitationsSchema = z.array(z.object({
+  entry_id: z.string(), version_id: z.string(), citation_id: z.string(),
+  sent: z.union([z.object({ start: z.number(), end: z.number() }).strict(), z.object({ hash: z.string() }).strict()]).optional(),
+}).loose())
+
+/**
+ * What the packs a caller names in `have_pack_ids` delivered in full, in the order it named them, and how many of the
+ * ids are unknown. The same rows feedback accepts (`context-feedback.ts`): packs of this principal, and for a key with a
+ * metadata scope only the ones it built. A pack built for an answer does not count: the caller never saw its passages. A
+ * missing, expired or foreign pack are all unknown, so the count tells nothing about packs of others.
+ */
+export async function readHeldPacks(
+  db: Queryable, auth: AuthContext, packIds: readonly string[],
+): Promise<{ readonly citations: readonly HeldCitation[]; readonly unknownPacks: number }> {
+  const wanted = [...new Set(packIds)]
+  if (wanted.length === 0) return { citations: [], unknownPacks: 0 }
+  const scopedKeyId = auth.api_key?.metadata_scope === undefined ? undefined : auth.api_key.key_id
+  const rows = (await db.query<{ readonly id: string; readonly citations: unknown }>(
+    `SELECT id, citations FROM recall_traces
+      WHERE id = ANY($1::text[]) AND tenant = $2 AND principal_id = $3 AND mode = 'context'
+        AND (retrieval ->> 'answer') IS DISTINCT FROM 'true'${scopedKeyId === undefined ? "" : " AND retrieval ->> 'scoped_key_id' = $4"}`,
+    [wanted, auth.tenant_id, auth.principal_id, ...(scopedKeyId === undefined ? [] : [scopedKeyId])],
+  )).rows
+  const found = new Map(rows.map((row) => [row.id, SentCitationsSchema.parse(row.citations)]))
+  return {
+    citations: wanted.flatMap((packId) => (found.get(packId) ?? []).flatMap((citation): HeldCitation[] => citation.sent === undefined ? [] : [{
+      packId, citationId: citation.citation_id, entryId: citation.entry_id, versionId: citation.version_id, sent: citation.sent,
+    }])),
+    unknownPacks: wanted.length - found.size,
+  }
 }
 
 /**
@@ -168,6 +206,8 @@ export async function persistContextTrace(
      * answer.
      */
     readonly action?: "retrieval.context" | "retrieval.answer"
+    /** Passages left out because the caller holds them: the pack found them, so it is not one without results. */
+    readonly held?: number
   },
 ): Promise<void> {
   await engine.db.query(
@@ -183,8 +223,8 @@ export async function persistContextTrace(
         ...input.retrieval,
       }),
       ...traceAttribution(auth),
-      // The number of sources the pack cites; 0 is a pack that found nothing.
-      input.citations.length],
+      // The number of sources the pack found, held ones included; 0 is a pack that found nothing.
+      input.citations.length + (input.held ?? 0)],
   )
   await recordAccessEvent(engine.db, auth, { action: input.action ?? "retrieval.context", resourceKind: "recall", resourceId: input.traceId })
 }

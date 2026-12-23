@@ -313,6 +313,7 @@ type ContextPack struct {
 	BudgetTokens      int                `json:"budget_tokens"`
 	Tokenizer         string             `json:"tokenizer"`
 	Omitted           json.RawMessage    `json:"omitted"`
+	Held              []HeldPassage      `json:"held,omitempty"`
 	ScopeUsed         json.RawMessage    `json:"scope_used"`
 	Partial           bool               `json:"partial"`
 	PendingProcessing *PendingProcessing `json:"pending_processing,omitempty"`
@@ -321,6 +322,16 @@ type ContextPack struct {
 	Usage             *RequestUsage      `json:"usage,omitempty"`
 
 	Meta ResponseMeta `json:"-"`
+}
+
+// HeldPassage is a passage a context pack left out because a pack of ContextParams.HavePackIDs delivered it: that pack,
+// its citation id there, and the path, else the URL, else the title it had.
+type HeldPassage struct {
+	PackID     string `json:"pack_id"`
+	CitationID string `json:"citation_id"`
+	Path       string `json:"path,omitempty"`
+	URL        string `json:"url,omitempty"`
+	Title      string `json:"title,omitempty"`
 }
 
 // AnswerCitation is one source an answer cites as [cN].

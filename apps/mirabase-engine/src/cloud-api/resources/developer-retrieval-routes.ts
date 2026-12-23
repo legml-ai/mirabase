@@ -81,7 +81,7 @@ import { answerReplayStillValid, readAnswerReplay, storeAnswerReplay, type Answe
 import { billableReadRetryKey, chargeAndReport } from "../request-charge.js"
 import { noteBillingSpace } from "../../observability/provider-calls.js"
 import { capPerEntry, knobsSemantic, resolveRetrievalKnobs, type RetrievalKnobs } from "../../recall/retrieval-profiles.js"
-import { discardCloudRetrievalTrace, persistCloudRetrievalTrace, contextTraceCitations, persistContextTrace } from "./retrieval-trace.js"
+import { discardCloudRetrievalTrace, persistCloudRetrievalTrace, contextTraceCitations, persistContextTrace, readHeldPacks } from "./retrieval-trace.js"
 
 /**
  * Resolves `path` to nodes within the Spaces. The result is node ids, not paths: candidates and revalidation use the
@@ -560,6 +560,7 @@ async function runContext(
   const explain = input.explain === true ? createExplainRecorder() : undefined
   const moment = retrievalMoment(engine.env, "retrieval.context", input)
   const asOf = moment?.asOf
+  const held = input.have_pack_ids === undefined ? undefined : await readHeldPacks(engine.db, auth, input.have_pack_ids)
   const routed = await routeContext(engine, auth, {
     task: input.task,
     // The rerank calls share a deadline (`MIRABASE_CONTEXT_RERANK_BUDGET_MS`); past it the pack keeps the fused order.
@@ -576,6 +577,7 @@ async function runContext(
     ...(render === "compact" ? { metering: "compact" as const, compactView: contextPromptView(engine.env) } : {}),
     ...(input.detail === undefined ? {} : { detail: input.detail }),
     ...(input.have_memory_etag === undefined ? {} : { haveMemoryEtag: input.have_memory_etag }),
+    ...(held === undefined ? {} : { held }),
     ...(input.filter === undefined && keyMetadataScope(auth) === undefined ? {} : { narrowing: retrievalNarrowing(input.filter, keyMetadataScope(auth)) }),
     ...(memoryEvidenceEnabled(engine.env) ? {
       evidence: planEvidenceRead(input.task, engine.env, retrievalReferenceTime(input), input.timezone),
@@ -591,6 +593,7 @@ async function runContext(
   await persistContextTrace(engine, auth, {
     traceId,
     citations: contextTraceCitations(engine, context.items),
+    ...(context.omitted.held === undefined ? {} : { held: context.omitted.held }),
     retrieval: {
       purpose: plan.purpose, tier: plan.tier, rules_fired: context.route.rules_fired, sources: context.route.sources,
       tokens_used: context.tokens_used, budget_tokens: context.budget_tokens, partial: context.partial,

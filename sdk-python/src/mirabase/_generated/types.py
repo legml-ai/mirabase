@@ -1,5 +1,5 @@
 # Generated: do not edit. Regenerate with pnpm -C sdk codegen
-# spec sha256 5ec27e7d81b311fa15fe2ffa94a60879e9eb3eaf27631fec2ab5e3387ba2248a
+# spec sha256 c4d57d1237032c4f21c5ca5ad7197e8b798aed674eeadf9fb2cdb678e826fc3a
 # overlay sha256 1265573240827ce9d78cad378c154918faed569cd58de0d4a77d947afac95336
 from __future__ import annotations
 
@@ -620,6 +620,17 @@ class ContextFlag(TypedDict):
     duplicate_of: NotRequired[list[Id]]
 
 
+class ContextHeld(TypedDict):
+    """A passage left out because you have it: the pack and the `citation_id` that delivered it, with the `path`, else the
+    `url`, else the `title` it had there.
+    """
+    pack_id: Required[Id]
+    citation_id: Required[str]
+    path: NotRequired[str]
+    url: NotRequired[str]
+    title: NotRequired[str]
+
+
 class ContextItem(TypedDict):
     entry_id: Required[Id]
     version_id: Required[Id]
@@ -649,6 +660,7 @@ class ContextItem(TypedDict):
 class ContextOmitted(TypedDict):
     count: Required[int]
     max_score: Required[float | None]
+    held: NotRequired[int]
 
 
 ContextPurpose: TypeAlias = Literal["task", "coding", "research", "audit"]
@@ -669,6 +681,7 @@ class ContextRequest(TypedDict):
     tier: NotRequired[ContextTier]
     budget_tokens: NotRequired[int]
     have_memory_etag: NotRequired[str]
+    have_pack_ids: NotRequired[list[str]]
     filter: NotRequired[RetrievalFilter]
     render: NotRequired[Literal["text", "compact", "json"]]
     detail: NotRequired[Literal["graded", "full", "card"]]
@@ -693,6 +706,7 @@ class ContextResponse(TypedDict):
     budget_tokens: Required[int]
     tokenizer: Required[Literal["cl100k_base"]]
     omitted: Required[ContextOmitted]
+    held: NotRequired[list[ContextHeld]]
     scope_used: Required[ContextScopeUsed]
     partial: Required[bool]
     pending_processing: NotRequired[PendingProcessing]

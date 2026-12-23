@@ -14,6 +14,7 @@ import type { ChunkHit } from "../chunk-hit.js"
 import { compactItemBlock, compactMemoryBlock, compactTaskMemoryBlock, renderCompactContext } from "./compact-render.js"
 import { needTerms, reserveNeedEvidence, uncoveredNeeds, type CoverageNeed } from "./coverage.js"
 import { asCardOrPointer, gradeDetail, markSuperseded, normalized, pointerCount, pointerSlots, WHOLE_TEXT, withoutRepeats, type EntryCard } from "./graded-detail.js"
+import type { HeldBack, HeldPassage } from "./held-passages.js"
 import { chooseByOrigin, ITEM_ORIGIN, originOf, type ItemOrigin, type ItemOriginMode, type WithItemOrigin } from "./item-origin.js"
 import { CONTEXT_SOURCES, ITEM_ORDER, reflowBudgets, type ContextPlan, type ContextSource, type SourceDemand, type SourceTable } from "./plan.js"
 import type { ChangeFact } from "./sources.js"
@@ -139,7 +140,10 @@ export type RoutedContext = {
   readonly tokens_used: number
   readonly budget_tokens: number
   readonly tokenizer: typeof CONTEXT_TOKENIZER
-  readonly omitted: { readonly count: number; readonly max_score: number | null }
+  /** `held`: passages left out because the caller holds them; absent when there are none. */
+  readonly omitted: { readonly count: number; readonly max_score: number | null; readonly held?: number }
+  /** The held passages the pack names, best first (`held-passages.ts`). */
+  readonly held?: readonly HeldPassage[]
   readonly scope_used: { readonly space_ids: readonly string[] }
   readonly partial: boolean
 }
@@ -298,6 +302,8 @@ export type AssembleInput = {
    * chunks are packed like any hit.
    */
   readonly placeFillsSource?: boolean
+  /** Passages the caller holds, already taken out of `hits` and `fresh` (`held-passages.ts`). Absent: none. */
+  readonly held?: HeldBack
 }
 
 /**
@@ -320,8 +326,11 @@ const WHOLE_SHEET_SHARE = 0.85
  */
 const COMPUTED_DETAIL_SHARE = 0.5
 
+/** Sources whose items are passages of files. */
+export const PASSAGE_SOURCES: readonly ContextSource[] = ["files", "changes", "knowledge"]
+
 /** Sources a computed aggregate can enter: it goes to the source its table's hit chunk falls in. */
-const COMPUTED_SOURCES: readonly ContextSource[] = ["files", "changes", "knowledge"]
+const COMPUTED_SOURCES = PASSAGE_SOURCES
 
 /**
  * The aggregates decided on: items per source, the budget they take (an estimate with slack) and the number omitted
@@ -434,6 +443,18 @@ function partition(input: AssembleInput, heldTask: readonly MemoryContextSection
     }
   }
   return result
+}
+
+/** The passages that compete for the pack, each as the item it would be, in the order of `PASSAGE_SOURCES`. */
+export function offeredPassages(input: AssembleInput): readonly { readonly hit: ChunkHit; readonly item: RoutedItem }[] {
+  const { hits } = partition(input)
+  return PASSAGE_SOURCES.flatMap((source) => hits[source].map((hit) => ({ hit, item: cutItemOf(input, source, hit) })))
+}
+
+/** Just-written text that competes for the pack. */
+export function offeredFresh(input: AssembleInput): readonly RoutedItem[] {
+  if (!input.plan.sources.has("knowledge")) return []
+  return input.fresh.filter(freshHitPacked).map((hit) => freshItemOf(hit, input.paths, input.times, input.statedDates))
 }
 
 function factMemoryOf(input: AssembleInput, hit: ChunkHit): RoutedFactMemory | undefined {
@@ -835,6 +856,7 @@ function whyOf(options: {
   if (source === "memory" && input.memoryView?.unchanged === true && used === 0) return "memory_view_unchanged"
   if (omitted > floored) return used === 0 ? "budget_too_small" : "budget_exhausted"
   if (used === 0) {
+    if (input.held?.items.some((item) => item.source === source) === true) return "already_held"
     if (floored > 0) return "below_relevance_floor"
     if (source === "files" && input.plan.namedFiles.length === 0) return "no_file_named_in_task"
     // The memory source holds memories written as such and account memories. A memory distilled from a file or a
@@ -892,6 +914,7 @@ function measured(response: RoutedContext, packId: string, count: ContextTokenMe
       items: response.items.map((item) => promptItem(item, view)),
       memory_view: view.memory(response.memory_view),
       memory_for_task: view.memory(response.memory_for_task),
+      held: response.held, omitted: response.omitted,
     }
     return { ...response, tokens_used: count(renderCompactContext(prompt)) }
   }
@@ -981,7 +1004,7 @@ function budgetsHolding(
     const summary = input.skills.get(hit.chunk_id)
     return summary === undefined ? [] : [skillItemOf(hit, summary, input.paths)]
   })
-  const freshItems = plan.sources.has("knowledge") ? input.fresh.filter(freshHitPacked).map((hit) => freshItemOf(hit, input.paths, input.times, input.statedDates)) : []
+  const freshItems = offeredFresh(input)
   const demand = demands(input, split, skillItems, freshItems, viewTokens, taskMemoryTokensOf(plan, held))
   // Computed aggregates take their budget first. They passed the relevance floor (the table's hit chunk is in this
   // source), so both numbers are increased.
@@ -1217,7 +1240,7 @@ function finishItems(
   return renumbered(graded)
 }
 
-function cutItemOf(input: Assembling, source: ContextSource, hit: ChunkHit): RoutedItem {
+function cutItemOf(input: AssembleInput, source: ContextSource, hit: ChunkHit): RoutedItem {
   return {
     entry_id: hit.entry_id, version_id: hit.version_id, ...spaceOf(hit.space_id), title: hit.title ?? "", text: hit.text,
     citation_id: "c0", source, ...pathOf(input.paths.get(hit.entry_id)), ...urlOf(input.urls?.get(hit.entry_id)),
@@ -1297,17 +1320,19 @@ export function assembleContextPack(given: AssembleInput): RoutedContext {
       || (given.ledger?.conflictPairs?.length ?? 0) > 0
       || (given.selectedBy !== undefined && [...given.selectedBy.values()].includes("position"))) return first
   const full = first.items.filter((item) => item.detail === "full")
+  // A passage the caller holds answers its need: the room goes to the others.
+  const held = given.held?.items ?? []
   // Only packSource's passages have chunk origins. Fresh text, computed tables, and entity cards
   // have already taken their room before these passages compete for the remaining slots.
   const slots = full.filter((item) => item.source === "knowledge" && originOf(item) !== undefined).length
   if (slots < 2) return first
-  const missing = uncoveredNeeds(needs, full)
+  const missing = uncoveredNeeds(needs, [...full, ...held])
   if (!missing.some((index) => needs[index]?.hits.some((hit) => given.taskChunkIds.has(hit.chunk_id)))) return first
   const trial = assembleOnce(given, slots)
-  const remaining = uncoveredNeeds(needs, trial.items.filter((item) => item.detail === "full"))
+  const remaining = uncoveredNeeds(needs, [...trial.items.filter((item) => item.detail === "full"), ...held])
   if (remaining.length >= missing.length || remaining.some((index) => !missing.includes(index))) return first
-  const gaps = uncoveredNeeds(needs, first.items)
-  return uncoveredNeeds(needs, trial.items).every((index) => gaps.includes(index)) ? trial : first
+  const gaps = uncoveredNeeds(needs, [...first.items, ...held])
+  return uncoveredNeeds(needs, [...trial.items, ...held]).every((index) => gaps.includes(index)) ? trial : first
 }
 
 /** In a newly populated Space almost every task hit is also a recent change. Keep the pins for
@@ -1445,7 +1470,11 @@ function assembleOnce(given: AssembleInput, reserveSlots?: number): RoutedContex
         unused_tokens: plan.budgetTokens,
       },
       tokens_used: 0, budget_tokens: plan.budgetTokens, tokenizer: CONTEXT_TOKENIZER,
-      omitted: { count: omittedCount, max_score: scores.length === 0 ? null : Math.max(...scores) },
+      omitted: {
+        count: omittedCount, max_score: scores.length === 0 ? null : Math.max(...scores),
+        ...(input.held === undefined || input.held.count === 0 ? {} : { held: input.held.count }),
+      },
+      ...(input.held === undefined || input.held.named.length === 0 ? {} : { held: input.held.named }),
       scope_used: { space_ids: sorted(new Set(items.flatMap((item) => item.space_id ?? []))) },
       partial: input.partial,
     }, input.packId, responseMeter, plan)

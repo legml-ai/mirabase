@@ -281,6 +281,8 @@ export type ContextPlan = {
    * `focusedExcerpt`), and once a pack has any of those it holds at most `POINTERS_WITH_EXCERPTS` pointers.
    */
   readonly wholeItems: number
+  /** Fewer pointers than `pointerSlots` allows: the ones a pack has left once held passages are out (`held-passages.ts`). */
+  readonly maxPointers?: number
   readonly time: ContextTimeMode
   /** The part reserved outside the items: `ENVELOPE_TOKENS` or `COMPACT_ENVELOPE_TOKENS`. */
   readonly envelopeTokens: number

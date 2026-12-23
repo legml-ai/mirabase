@@ -532,9 +532,17 @@ class RetrievalArguments(Base):
             {"query": "q", "path": "/notes", "include": ["memory"], "limit": 5, "filter": narrowing, **moment},
         )
         shared = {"purpose": "research", "weights": {"knowledge": 1}, "tier": "deep", "budget_tokens": 2000, "filter": narrowing}
-        mb.context("t", have_memory_etag="etag_1", render="text", **shared, **moment)
+        mb.context("t", have_memory_etag="etag_1", have_pack_ids=("trc_1", "trc_2"), render="text", **shared, **moment)
         self.assertEqual(
-            self.body("context"), {"task": "t", "have_memory_etag": "etag_1", "render": "text", **shared, **moment}
+            self.body("context"),
+            {
+                "task": "t",
+                "have_memory_etag": "etag_1",
+                "have_pack_ids": ["trc_1", "trc_2"],
+                "render": "text",
+                **shared,
+                **moment,
+            },
         )
         turns = [{"role": "user", "content": "hi"}]
         mb.answer("w", history=turns, output_language="zh", include=["evidence"], **shared, **moment)

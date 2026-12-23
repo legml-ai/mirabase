@@ -620,6 +620,18 @@ namespace MirabaseDev {
     have_memory_etag?: string;
 
     /**
+     * The `pack_id`s of earlier packs whose text you still have, for example in the conversation. A passage one of them
+     * delivered in full is not sent again: `held` names it. You get the pack you would have got, minus what you have; only
+     * when the budget had cut that pack do further passages take the free room. A passage is sent again when the file has a
+     * new version, or when the pack has something new to say about it. Leave out a pack you no longer have.
+     *
+     * Packs are kept for 90 days by default. An id that is unknown, expired or not yours is not an error: the pack is
+     * built without it, and `route.rules_fired` has `held:unknown_packs:<n>`.
+     */
+    @maxItems(20)
+    have_pack_ids?: string[];
+
+    /**
      * Narrow what is searched before ranking. Applies to every source that reads Entries; `memory_view` is not filtered.
      */
     filter?: DevRetrievalFilter;
@@ -919,7 +931,8 @@ namespace MirabaseDev {
     /**
      * Stable code, such as `filled`, `below_relevance_floor`, `no_file_named_in_task` or `no_candidates`. For `memory`,
      * `attached_to_items` means the source has no item of its own but items of other sources carry the memory distilled
-     * from them (`memory` on the item). New codes can be added.
+     * from them (`memory` on the item). `already_held` means that what it found is in the packs of `have_pack_ids`. New
+     * codes can be added.
      */
     why: string;
   }
@@ -941,8 +954,8 @@ namespace MirabaseDev {
      * `plan:weights_ignored:caller`; `coverage:gaps:<n>` and `coverage:filled:<n>` on `deep`; and
      * `table_aggregate:computed` or `table_aggregate:not_computed:<reason>` for a table aggregate;
      * `budget:entry_share_lifted:<source>` when no item of a source fitted under the share one file may take of it (40 %
-     * for retrieved passages), so the source holds its best item, trimmed to whole sentences, within its budget. New
-     * names can be added.
+     * for retrieved passages), so the source holds its best item, trimmed to whole sentences, within its budget;
+     * `held:unknown_packs:<n>` when `n` ids of `have_pack_ids` were not used. New names can be added.
      */
     rules_fired: string[];
 
@@ -959,6 +972,24 @@ namespace MirabaseDev {
 
     /** The best score among them, or null when there is none to report. */
     max_score: float64 | null;
+
+    /**
+     * How many passages this pack would have shown and left out because a pack of `have_pack_ids` delivered them. Not part
+     * of `count`. Absent when there are none.
+     */
+    held?: int32;
+  }
+
+  /**
+   * A passage left out because you have it: the pack and the `citation_id` that delivered it, with the `path`, else the
+   * `url`, else the `title` it had there.
+   */
+  model DevContextHeld {
+    pack_id: DevId;
+    citation_id: string;
+    path?: string;
+    url?: string;
+    title?: string;
   }
 
   model DevContextScopeUsed {
@@ -1002,6 +1033,12 @@ namespace MirabaseDev {
 
     /** What qualified but did not fit or fell below the relevance floor. */
     omitted: DevContextOmitted;
+
+    /**
+     * The passages left out because a pack of `have_pack_ids` delivered them, best first. Absent when there are none. It
+     * takes at most a tenth of the budget, so it can name fewer than `omitted.held`. The rendered text names the same ones.
+     */
+    held?: DevContextHeld[];
 
     /** The Spaces the pack was drawn from. */
     scope_used: DevContextScopeUsed;

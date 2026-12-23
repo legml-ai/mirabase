@@ -167,6 +167,9 @@ export const SEARCH_HIT_OPTIONAL_FIELDS = [
 ] as const
 export type SearchHitOptionalField = (typeof SEARCH_HIT_OPTIONAL_FIELDS)[number]
 
+/** Most packs a context request may name as still held. */
+export const MAX_HELD_PACKS = 20
+
 const WeightsSchema = z.object({
   memory: Weight, agent_profile: Weight, skills: Weight, files: Weight, changes: Weight, knowledge: Weight,
 }).strict().refine(
@@ -182,6 +185,8 @@ export const DeveloperContextRequestSchema = z.object({
   tier: z.enum(CONTEXT_TIERS).optional(),
   budget_tokens: z.number().int().min(500).max(16_000).optional(),
   have_memory_etag: z.string().min(1).max(128).optional(),
+  /** Packs the caller still holds: their passages are not sent again (`recall/context-router/held-passages.ts`). */
+  have_pack_ids: z.array(z.string().min(1).max(128)).max(MAX_HELD_PACKS).optional(),
   filter: DeveloperRetrievalFilterSchema.optional(),
   /**
    * How the pack is laid out and what the budget measures.
@@ -327,7 +332,15 @@ export const DeveloperContextResponseSchema = z.object({
   tokens_used: z.number().int().nonnegative(),
   budget_tokens: z.number().int().min(500).max(16_000),
   tokenizer: z.literal(CONTEXT_TOKENIZER),
-  omitted: z.object({ count: z.number().int().nonnegative(), max_score: z.number().nullable() }).strict(),
+  omitted: z.object({
+    count: z.number().int().nonnegative(), max_score: z.number().nullable(),
+    /** Passages left out because a pack of `have_pack_ids` delivered them. Absent when there are none. */
+    held: z.number().int().positive().optional(),
+  }).strict(),
+  /** The held passages, best first, by the pack and the citation id that delivered them. Can name fewer than `omitted.held`. */
+  held: z.array(z.object({
+    pack_id: Id, citation_id: CitationId, path: z.string().optional(), url: z.string().optional(), title: z.string().optional(),
+  }).strict()).min(1).optional(),
   scope_used: z.object({ space_ids: z.array(Id) }).strict(),
   partial: z.boolean(),
   pending_processing: PendingProcessingSchema.optional(),

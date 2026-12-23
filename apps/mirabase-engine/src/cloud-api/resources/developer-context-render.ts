@@ -1,4 +1,4 @@
-import { memoryCitationId, memorySourceOf, taskMemoryCitationId } from "../../recall/context-router/compact-render.js"
+import { heldLine, memoryCitationId, memorySourceOf, taskMemoryCitationId } from "../../recall/context-router/compact-render.js"
 import type { PackMetering } from "../../recall/context-router/assemble.js"
 import { annotateRelativeDates } from "../../recall/relative-dates.js"
 import { answerMasksSecrets, timeAnchorsEnabled } from "../../memory/capability-switches.js"
@@ -34,7 +34,7 @@ export function contextPromptView(env: Readonly<Record<string, string | undefine
  * values used to report which items were used. Content is included unescaped; it is data, and the first line tells the
  * reading model so.
  */
-type Pack = Pick<DeveloperContextResponse, "items" | "memory_view" | "memory_for_task">
+type Pack = Pick<DeveloperContextResponse, "items" | "memory_view" | "memory_for_task" | "held"> & { readonly omitted?: DeveloperContextResponse["omitted"] }
 type MemorySection = NonNullable<Pack["memory_view"]>["sections"][number]
 type Item = Pack["items"][number]
 
@@ -105,12 +105,14 @@ function memoryLines(heading: string, sections: readonly MemorySection[], label:
 export function renderContextText(pack: Pack): string {
   const memories = pack.memory_view?.sections ?? []
   const forTask = pack.memory_for_task?.sections ?? []
+  const held = pack.omitted?.held ?? 0
   const blocks = [
     HEADER,
     ...(memories.length === 0 ? [] : [memoryLines("## Memory", memories, memoryCitationId)]),
     ...(forTask.length === 0 ? [] : [memoryLines("## Memory for this task", forTask, taskMemoryCitationId)]),
     ...(pack.items.length === 0 ? [] : [["## Sources", ...pack.items.map(source)].join("\n\n")]),
-    ...(memories.length === 0 && forTask.length === 0 && pack.items.length === 0 ? ["Nothing relevant was found."] : []),
+    ...(held === 0 ? [] : [heldLine(pack.held ?? [], held)]),
+    ...(memories.length === 0 && forTask.length === 0 && pack.items.length === 0 && held === 0 ? ["Nothing relevant was found."] : []),
   ]
   return `${blocks.join("\n\n")}\n`
 }

@@ -1132,6 +1132,10 @@ sources with candidates above the relevance floor; the rest stays empty, reporte
 \`memory_view_etag\` back as \`have_memory_etag\` and it is left out while unchanged. The view also changes
 with the memory budget, so a different \`budget_tokens\`, \`purpose\` or \`weights\` can send it again.
 
+Name the earlier packs whose text you still have in \`have_pack_ids\` (at most 20 \`pack_id\`s): a passage one of them
+delivered in full is not sent again. \`held\` names what was left out by \`pack_id\` and \`citation_id\`, and
+\`omitted.held\` counts it. A file with a new version is sent again. An unknown id is not an error.
+
 ${LLMS_TXT_REWORDED_1206.taskMemory.after}${LLMS_TXT_CHANGED_1125.render.now}${LLMS_TXT_ADDED_1125.contextDetail}${LLMS_TXT_ADDED_1125.contextCard}\`explain: true\` on \`search\`, \`context\` or \`answer\` says why each result came back, without changing the results or
 their order. Every hit, item and citation gets \`explain\`: \`found_by\` (the branches that returned it, such as
 \`lexical\`, \`dense\`, \`memory\` or \`fresh_buffer\`, with its rank in each), \`fused\` (rank and score before

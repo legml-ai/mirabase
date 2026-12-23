@@ -29,6 +29,7 @@ import { lexicalCandidates } from "./lexical-needs.js"
 import { taskLexicalCoverage } from "./task-coverage.js"
 import { contextPassages, firstSentence } from "../context-passages.js"
 import { WHOLE_TEXT, wholeTextOf, withoutWholeTextWhereMasked } from "./graded-detail.js"
+import { assembleWithoutHeld, type HeldCitation } from "./held-passages.js"
 import { chooseByOrigin, contextItemOriginMode, ITEM_ORIGIN, originOf, sameIds, type ItemOrigin, type ItemOriginMode } from "./item-origin.js"
 import { applyAfterRetrieveHooks } from "./after-retrieve.js"
 import { buildEvidenceLedger, parseQueryIntent } from "../evidence-ledger.js"
@@ -52,7 +53,7 @@ import { log } from "../../observability/logger.js"
 import type { CandidateFilter } from "../recall-scope.js"
 import type { ContextReadSelection } from "../context-scope.js"
 import type { ChunkHit } from "../chunk-hit.js"
-import { assembleContextPack, type AssembleInput, type ComputedTableOption, type MemoryViewInput, type PackMetering, type RoutedContext, type RoutedFactMemory, type RoutedItem, type WholeSheetOption } from "./assemble.js"
+import { type AssembleInput, type ComputedTableOption, type MemoryViewInput, type PackMetering, type RoutedContext, type RoutedFactMemory, type RoutedItem, type WholeSheetOption } from "./assemble.js"
 import { contextTierDeadlineMs, CONTEXT_SOURCES, planContext, type ContextPlan, type ContextPlanInput, type ContextTier } from "./plan.js"
 import { lexicalNeeds, showsHit, uncoveredNeeds, type CoverageNeed } from "./coverage.js"
 import { contextEntryShareLiftEnabled } from "./entry-share-lift.js"
@@ -89,6 +90,11 @@ const AGGREGATE_TASK = /一共|总共|合计|总计|总和|总数|总量|多少�
 export type ContextRouteRequest = Pick<ContextPlanInput, "task" | "purpose" | "weights" | "tier" | "budgetTokens" | "candidateBudgetTokens" | "metering" | "defaultOff" | "detail"> & {
   readonly compactView?: PackMetering["compactView"]
   readonly haveMemoryEtag?: string
+  /**
+   * The packs the caller still holds (`have_pack_ids`), resolved by the caller of this function: passages they delivered
+   * in full are left out (`held-passages.ts`). `unknownPacks` is only reported, in `route.rules_fired`.
+   */
+  readonly held?: { readonly citations: readonly HeldCitation[]; readonly unknownPacks: number }
   /**
    * Only `/v2/retrieval/answer` passes `false`: the memory source still yields items relevant to the question, but
    * neither memory block is included, the view nor `memory_for_task`. They have no citation ids the answer can use, so
@@ -183,6 +189,8 @@ export type ContextRouteResult = {
   readonly plan: ContextPlan
   readonly packId: string
   readonly context: RoutedContext
+  /** Passages left out because the caller holds them. In-process only. */
+  readonly heldItems: readonly RoutedItem[]
   /** Checks once more that these still exist, with the same authorization; there is no second path. */
   readonly finalCheck: () => Promise<void>
   /**
@@ -971,7 +979,7 @@ export async function routeContext(
   let finished = await finish(taskHits, [], taskChunkIds)
   // A single wider pass for gaps in the actual pack. Reserve room for its fixed-size result rules
   // before final metering. Only after packing and hooks can we say which gaps were filled.
-  const gaps = planned !== undefined && tier === "deep" ? uncoveredNeeds(needs, finished.context.items) : undefined
+  const gaps = planned !== undefined && tier === "deep" ? uncoveredNeeds(needs, inHand(finished)) : undefined
   let skipped = false
   if (gaps !== undefined) {
     const gapRule = `coverage:gaps:${String(gaps.length)}`
@@ -1000,9 +1008,9 @@ export async function routeContext(
         const matched = support(selected.hits)
         expanded[index] = { ...need, hits: [...matched, ...need.hits] }
         // The wider pass may confirm a passage already delivered by a different query.
-        if (matched.some((hit) => finished.context.items.some((item) => showsHit(item, hit)))) return []
+        if (matched.some((hit) => inHand(finished).some((item) => showsHit(item, hit)))) return []
         const candidates = ranked(selected.hits)
-          .filter((hit) => !finished.context.items.some((item) => showsHit(item, hit)))
+          .filter((hit) => !inHand(finished).some((item) => showsHit(item, hit)))
           .slice(0, COVERAGE_HITS_PER_GAP)
         note(candidates.map((hit) => hit.chunk_id), `coverage:${String(index + 1)}`)
         return candidates
@@ -1018,7 +1026,7 @@ export async function routeContext(
         const trial = await finish(merged, rules, chunkIds)
         // Refuse a trade of an existing answer for a new one. The fallback repeats the budget
         // check against the same rules, without another search or model call.
-        const missing = uncoveredNeeds(needs, trial.context.items)
+        const missing = uncoveredNeeds(needs, inHand(trial))
         finished = missing.length < gaps.length && missing.every((index) => gaps.includes(index)) ? trial : finished.repack(rules)
       }
     }
@@ -1034,7 +1042,7 @@ export async function routeContext(
   let result = { ...packed, context: hooked?.context ?? packed.context }
   let coverage: ExplainPlan["coverage"]
   if (gaps !== undefined) {
-    const missing = uncoveredNeeds(needs, result.context.items)
+    const missing = uncoveredNeeds(needs, inHand(result))
     const filled = skipped ? 0 : gaps.filter((index) => !missing.includes(index)).length
     // Include any support lost to the final trim or a hook. gaps - filled is the number still missing.
     const total = missing.length + filled
@@ -1360,11 +1368,11 @@ async function finishContextPack(input: {
   // Packs the same input again with a few more fixed rules (the outcome of the `deep` coverage check). Packing is pure
   // and `tokens_used` must include the rule strings, so they cannot be appended to a finished pack.
   const packed = (packPlan: ContextPlan): FinishedPack => {
-    const context = assembleContextPack({ ...assembleInput, plan: { ...packPlan, compactView: request.compactView } })
+    const { context, heldItems } = assembleWithoutHeld({ ...assembleInput, plan: { ...packPlan, compactView: request.compactView } }, request.held?.citations ?? [])
     return {
-      plan: packPlan, packId: traceId, context,
+      plan: packPlan, packId: traceId, context, heldItems,
       finalCheck: () => confirmStillAuthorized({
-        engine, auth, request, allowedSpaces, filter, authority, boundary, refs, context, fresh, memoryView, plan: packPlan,
+        engine, auth, request, allowedSpaces, filter, authority, boundary, refs, context, heldItems, fresh, memoryView, plan: packPlan,
         entitySources: entitySourcesOf(context.items, entities),
       }),
       standingEntries: input.standingEntries,
@@ -1373,7 +1381,8 @@ async function finishContextPack(input: {
       repack: (rules) => packed(planWithRules(packPlan, rules)),
     }
   }
-  const packRules = [...knowledge.rules, ...(entities?.rules ?? [])]
+  const unknownPacks = request.held?.unknownPacks ?? 0
+  const packRules = [...knowledge.rules, ...(entities?.rules ?? []), ...(unknownPacks === 0 ? [] : [`held:unknown_packs:${String(unknownPacks)}`])]
   return packed(packRules.length === 0 ? plan : planWithRules(plan, packRules))
 }
 
@@ -1463,6 +1472,11 @@ function withoutMaskedKnowledge(before: readonly RoutedItem[], masked: readonly 
   })
 }
 
+/** What the caller has once it gets this pack: its items, and the passages left out because it holds them already. */
+function inHand(pack: Pick<ContextRouteResult, "context" | "heldItems">): readonly RoutedItem[] {
+  return [...pack.context.items, ...pack.heldItems]
+}
+
 /** A finished pack, plus a function that packs the same input again with additional rules. */
 type FinishedPack = ContextRouteResult & { readonly repack: (rules: readonly string[]) => FinishedPack }
 
@@ -1481,6 +1495,8 @@ async function confirmStillAuthorized(input: {
   readonly boundary: RecallAuthorityBoundary
   readonly refs: readonly CandidateRef[]
   readonly context: RoutedContext
+  /** Checked like the items: a held passage is named as still relevant, so its version must still be the current one. */
+  readonly heldItems: readonly RoutedItem[]
   readonly fresh: readonly FreshTextHit[]
   readonly memoryView: MemoryViewInput | undefined
   readonly plan: ContextPlan
@@ -1488,7 +1504,8 @@ async function confirmStillAuthorized(input: {
   readonly entitySources?: readonly { readonly entry_id: string; readonly version_id: string }[]
 }): Promise<void> {
   const { engine, auth, request, allowedSpaces, filter, authority, boundary, refs, context, fresh, memoryView, plan } = input
-  const freshItems = context.items.filter((item) => item.freshness !== undefined)
+  const passages = [...context.items, ...input.heldItems]
+  const freshItems = passages.filter((item) => item.freshness !== undefined)
   const viewSent = memoryView !== undefined && context.memory_view !== undefined
   // With a bounded memory read (`MIRABASE_CONTEXT_MEMORY_READ_LIMIT`) only the memories this pack delivered are read
   // back and checked: a bounded re-read of everything could leave one out, and nothing else is in the response.
@@ -1530,7 +1547,7 @@ async function confirmStillAuthorized(input: {
   const currentFacts = attached.length === 0 || request.factMemories === undefined ? undefined : await request.factMemories(attached.map((memory) => memory.id))
   const factChanged = currentFacts !== undefined && attached.some((memory) => currentFacts.get(memory.id)?.text !== memory.text)
   // Entity cards are not passages: their own sources are checked above (`entityCardSourcesHeld`).
-  const passageChanged = context.items.some((item) => item[ENTITY_CARD] === undefined && !live.has(entryKey(item.entry_id, item.version_id)))
+  const passageChanged = passages.some((item) => item[ENTITY_CARD] === undefined && !live.has(entryKey(item.entry_id, item.version_id)))
   if (viewChanged || taskMemoryChanged || factChanged || !entitiesHeld || passageChanged) {
     throw new EngineError("evidence_changed", 409, "Evidence changed before the context pack completed.")
   }

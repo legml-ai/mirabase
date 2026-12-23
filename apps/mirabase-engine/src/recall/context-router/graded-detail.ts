@@ -269,11 +269,12 @@ export function withoutWholeTextWhereMasked<
  * one without excerpts. `detail: "card"` keeps `MAX_POINTERS`: its cards take pointer slots, and the smaller count was
  * measured only for pointers.
  */
-export function pointerSlots(plan: Pick<GradingPlan, "detail">, items: readonly RoutedItem[]): number {
-  return plan.detail !== "card" && items.some((item) => item[WHOLE_TEXT] !== undefined) ? POINTERS_WITH_EXCERPTS : MAX_POINTERS
+export function pointerSlots(plan: Pick<GradingPlan, "detail" | "maxPointers">, items: readonly RoutedItem[]): number {
+  const slots = plan.detail !== "card" && items.some((item) => item[WHOLE_TEXT] !== undefined) ? POINTERS_WITH_EXCERPTS : MAX_POINTERS
+  return Math.min(slots, plan.maxPointers ?? slots)
 }
 
-type GradingPlan = Pick<ContextPlan, "fullItems" | "purpose" | "time"> & { readonly wholeItems?: number | undefined; readonly detail?: ContextPlan["detail"] | undefined }
+type GradingPlan = Pick<ContextPlan, "fullItems" | "maxPointers" | "purpose" | "time"> & { readonly wholeItems?: number | undefined; readonly detail?: ContextPlan["detail"] | undefined }
 
 /** Words that say nothing about what a message is about. `focusTerms` already drops some of them. */
 const EXCERPT_STOP = new Set([

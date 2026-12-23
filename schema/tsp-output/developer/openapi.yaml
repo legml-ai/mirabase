@@ -1042,6 +1042,12 @@ paths:
               have_memory_etag:
                 description: Prior pack's memory_view_etag; omits unchanged memory_view.
                 type: string
+              have_pack_ids:
+                description: pack_ids still in this conversation; skips their passages.
+                maxItems: 20
+                type: array
+                items:
+                  type: string
               filter:
                 type: object
                 description: "Any of: metadata (label: exact value or {any: [...]}; user_id reserved), source_types (array), occurred_from, occurred_to (RFC 3339)."
@@ -41655,6 +41661,25 @@ components:
         one. `agent_written`: an Agent wrote this version. `duplicate`: the current content of this Entry is byte for byte
         the same as that of other Entries in the same Space that you can read, listed in `duplicate_of`. Entries you
         cannot read are never counted, so the flag says nothing about them.
+    DevContextHeld:
+      type: object
+      required:
+        - pack_id
+        - citation_id
+      properties:
+        pack_id:
+          $ref: "#/components/schemas/DevId"
+        citation_id:
+          type: string
+        path:
+          type: string
+        url:
+          type: string
+        title:
+          type: string
+      description: |-
+        A passage left out because you have it: the pack and the `citation_id` that delivered it, with the `path`, else the
+        `url`, else the `title` it had there.
     DevContextItem:
       type: object
       required:
@@ -41789,6 +41814,12 @@ components:
               format: double
             - type: "null"
           description: The best score among them, or null when there is none to report.
+        held:
+          type: integer
+          format: int32
+          description: |-
+            How many passages this pack would have shown and left out because a pack of `have_pack_ids` delivered them. Not part
+            of `count`. Absent when there are none.
     DevContextPurpose:
       type: string
       enum:
@@ -41860,6 +41891,19 @@ components:
           minLength: 1
           maxLength: 128
           description: Omits `memory_view` when it still matches `memory_view_etag`.
+        have_pack_ids:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+          description: |-
+            The `pack_id`s of earlier packs whose text you still have, for example in the conversation. A passage one of them
+            delivered in full is not sent again: `held` names it. You get the pack you would have got, minus what you have; only
+            when the budget had cut that pack do further passages take the free room. A passage is sent again when the file has a
+            new version, or when the pack has something new to say about it. Leave out a pack you no longer have.
+
+            Packs are kept for 90 days by default. An id that is unknown, expired or not yours is not an error: the pack is
+            built without it, and `route.rules_fired` has `held:unknown_packs:<n>`.
         filter:
           $ref: "#/components/schemas/DevRetrievalFilter"
           description: Narrow what is searched before ranking. Applies to every source that reads Entries; `memory_view` is not filtered.
@@ -42023,6 +42067,13 @@ components:
         omitted:
           $ref: "#/components/schemas/DevContextOmitted"
           description: What qualified but did not fit or fell below the relevance floor.
+        held:
+          type: array
+          items:
+            $ref: "#/components/schemas/DevContextHeld"
+          description: |-
+            The passages left out because a pack of `have_pack_ids` delivered them, best first. Absent when there are none. It
+            takes at most a tenth of the budget, so it can name fewer than `omitted.held`. The rendered text names the same ones.
         scope_used:
           $ref: "#/components/schemas/DevContextScopeUsed"
           description: The Spaces the pack was drawn from.
@@ -42080,8 +42131,8 @@ components:
             `plan:weights_ignored:caller`; `coverage:gaps:<n>` and `coverage:filled:<n>` on `deep`; and
             `table_aggregate:computed` or `table_aggregate:not_computed:<reason>` for a table aggregate;
             `budget:entry_share_lifted:<source>` when no item of a source fitted under the share one file may take of it (40 %
-            for retrieved passages), so the source holds its best item, trimmed to whole sentences, within its budget. New
-            names can be added.
+            for retrieved passages), so the source holds its best item, trimmed to whole sentences, within its budget;
+            `held:unknown_packs:<n>` when `n` ids of `have_pack_ids` were not used. New names can be added.
         sources:
           type: array
           items:
@@ -42125,7 +42176,8 @@ components:
           description: |-
             Stable code, such as `filled`, `below_relevance_floor`, `no_file_named_in_task` or `no_candidates`. For `memory`,
             `attached_to_items` means the source has no item of its own but items of other sources carry the memory distilled
-            from them (`memory` on the item). New codes can be added.
+            from them (`memory` on the item). `already_held` means that what it found is in the packs of `have_pack_ids`. New
+            codes can be added.
     DevContextScopeUsed:
       type: object
       required:

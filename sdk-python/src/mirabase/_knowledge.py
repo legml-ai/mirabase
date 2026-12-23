@@ -240,6 +240,7 @@ class Context(Resource):
         tier: types.ContextTier | None = None,
         budget_tokens: int | None = None,
         have_memory_etag: str | None = None,
+        have_pack_ids: Sequence[str] | None = None,
         filter: types.RetrievalFilter | None = None,
         render: Literal["text", "compact", "json"] | None = None,
         detail: Literal["graded", "full", "card"] | None = None,
@@ -261,7 +262,8 @@ class Context(Resource):
         layout and ``render="json"`` leaves ``rendered`` out; with both, ``budget_tokens`` (default 4000) counts
         the JSON response. ``detail="full"`` gives every item its passage; the compact default is graded (the first
         items in full, the rest as one-line pointers); ``detail="card"`` grades the same way but hands items whose
-        Entry has a summary over as short file cards instead of pointers. ``space_ids`` is another spelling of ``spaces``. ``explain=True`` adds ``explain`` to each item and to the response.
+        Entry has a summary over as short file cards instead of pointers. ``have_pack_ids`` names earlier packs whose
+        text you still have: their passages are not sent again, and ``held`` in the response names them. ``space_ids`` is another spelling of ``spaces``. ``explain=True`` adds ``explain`` to each item and to the response.
         """
         space = one_space(space, space_id)
         scope = _space_ids(space, _one_spaces(spaces, space_ids), self._context.pinned_space)
@@ -271,6 +273,7 @@ class Context(Resource):
             "tier": tier,
             "budget_tokens": budget_tokens,
             "have_memory_etag": have_memory_etag,
+            "have_pack_ids": None if have_pack_ids is None else list(have_pack_ids),
             "filter": filter,
             "render": render,
             "detail": detail,

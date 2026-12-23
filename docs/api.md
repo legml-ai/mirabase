@@ -83,6 +83,19 @@ The three retrieval calls name their input differently: `POST /v2/retrieval/sear
 
 When a context task names an absolute file path such as `/a/README.md`, only that path in the selected Spaces gets the named-file boost. A bare `README.md` can match several directories. Other retrieval sources can still return relevant passages. Use the request scope and key permissions to limit access.
 
+### Do not send a passage twice
+
+An agent that asks for context several times in one session can name the packs it still has, and pays only for what is new:
+
+```json
+{ "task": "Who signs off the release?", "have_pack_ids": ["trc_1", "trc_2"] }
+```
+
+- A passage that one of these packs delivered in full is left out. `held` names it by `pack_id`, `citation_id` and `path`, `omitted.held` counts it, and the rendered text has one line that says where to look. `held` can name fewer than `omitted.held`.
+- It is sent again when the file has a new version, or when the pack has something new to say about it, such as a conflict or a newer source. A pointer or a card does not count as sent.
+- Name only packs whose text is still in the conversation. After a compaction, leave the old ones out. At most 20.
+- An id that is unknown, expired or not yours is not an error: `route.rules_fired` has `held:unknown_packs:<n>`. Packs are kept for `MIRABASE_HISTORY_RETENTION_DAYS` (90 days by default).
+
 ### What a search returns, and what an answer can be
 
 - **Memories written directly are not in the default search.** `POST /v2/retrieval/search` ranks passages of files and entries. A memory you created with `POST /v2/memories` (or `memories.create` in an SDK) does not come back unless the request has `"include": ["memory"]`. To browse memories by their text, `GET /v2/memories?q=...` matches it literally, ignoring case.

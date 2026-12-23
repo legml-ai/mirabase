@@ -11,7 +11,7 @@ import { redactContentSecrets } from "../content-secrets.js"
 import { FilePatchRequestSchema } from "../file-edits.js"
 import type { CloudApiLanes } from "../lanes.js"
 import { keyMetadataScope } from "../key-metadata-scope.js"
-import { MAX_FEEDBACK_CITATIONS, MAX_SEARCH_LIMIT, SEARCH_OUTPUTS } from "../resources/developer-retrieval-contract.js"
+import { MAX_FEEDBACK_CITATIONS, MAX_HELD_PACKS, MAX_SEARCH_LIMIT, SEARCH_OUTPUTS } from "../resources/developer-retrieval-contract.js"
 import { EngineError } from "../../engine-error.js"
 import { DeveloperApiConfigurationError, MCP_DEFAULT_TOOLSETS_ENV } from "../../developer-api/config.js"
 import { MIRABASE_DEVELOPER_MCP_PROTOCOL_VERSIONS } from "../../version.js"
@@ -614,6 +614,7 @@ const ContextPackSchema = z.object({
   items: z.array(z.object({ citation_id: z.string(), entry_id: z.string(), path: z.string().optional() }).loose()).optional(),
   memory_for_task: z.object({ sections: z.array(z.unknown()).optional() }).loose().optional(),
   memory_view_etag: z.string().optional(),
+  omitted: z.object({ held: z.number().optional() }).loose().optional(),
 }).loose()
 
 /**
@@ -648,8 +649,9 @@ async function contextPack(
   const { rendered, ...pack } = parsed.data
   const pending = pack.pending_processing
   // A miss is decided from what the query found (passages, memories for this task), never from the rendered text: the
-  // standing memory view is the same for every query, and "Memory for this task:" is a hit.
-  const nothing = (pack.items ?? []).length === 0 && (pack.memory_for_task?.sections ?? []).length === 0
+  // standing memory view is the same for every query, and "Memory for this task:" is a hit. So is a passage left out
+  // because the caller holds it.
+  const nothing = (pack.items ?? []).length === 0 && (pack.omitted?.held ?? 0) === 0 && (pack.memory_for_task?.sections ?? []).length === 0
   const miss = nothing ? await emptyResultHint(context, input.space_ids, input.tier === "fast" ? "fast" : "standard") : undefined
   const body = [
     // Stored text is data: a stored line that imitates a hint is rewritten, and only the server's own hint line leads.
@@ -1058,6 +1060,7 @@ export const DEVELOPER_MCP_TOOLS: readonly DeveloperMcpTool[] = [
       tier: z.enum(CONTEXT_TIERS).optional().describe("fast (words only), standard (default) or deep."),
       budget_tokens: z.number().int().min(500).max(16_000).optional().describe("Text budget, default 2500 (render json: 4000 for JSON)."),
       have_memory_etag: z.string().min(1).max(128).optional().describe("Prior pack's memory_view_etag; omits unchanged memory_view."),
+      have_pack_ids: z.array(z.string().min(1).max(128)).max(MAX_HELD_PACKS).optional().describe("pack_ids still in this conversation; skips their passages."),
       filter: RetrievalFilter,
       render: z.enum(["compact", "json"]).optional().describe("compact (default): pack as text; json: JSON as text."),
       detail: z.enum(["graded", "full", "card"]).optional().describe("graded (default): top items full, rest pointers; full: all full; card: summaries, not pointers."),

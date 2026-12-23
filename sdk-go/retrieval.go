@@ -139,6 +139,9 @@ type ContextParams struct {
 	BudgetTokens int
 	// HaveMemoryETag skips the memory view when it has not changed since that ETag.
 	HaveMemoryETag string
+	// HavePackIDs names earlier packs whose text you still have, at most 20. Their passages are not sent again;
+	// ContextPack.Held names them.
+	HavePackIDs []string
 	// Render asks for a ready-to-paste rendering: text or compact.
 	Render string
 	// Detail is graded (the first items carry their passage, the rest are pointers) or full. The server's default
@@ -161,10 +164,11 @@ func (c *Client) Context(ctx context.Context, task string, params *ContextParams
 		Purpose        string          `json:"purpose,omitempty"`
 		BudgetTokens   int             `json:"budget_tokens,omitempty"`
 		HaveMemoryETag string          `json:"have_memory_etag,omitempty"`
+		HavePackIDs    []string        `json:"have_pack_ids,omitempty"`
 		Render         string          `json:"render,omitempty"`
 		Detail         string          `json:"detail,omitempty"`
 		Weights        *ContextWeights `json:"weights,omitempty"`
-	}{Task: task, retrievalBody: c.retrieval(&p.RetrievalParams), Purpose: p.Purpose, BudgetTokens: p.BudgetTokens, HaveMemoryETag: p.HaveMemoryETag, Render: p.Render, Detail: p.Detail, Weights: p.Weights}
+	}{Task: task, retrievalBody: c.retrieval(&p.RetrievalParams), Purpose: p.Purpose, BudgetTokens: p.BudgetTokens, HaveMemoryETag: p.HaveMemoryETag, HavePackIDs: p.HavePackIDs, Render: p.Render, Detail: p.Detail, Weights: p.Weights}
 	out := &ContextPack{}
 	meta, err := c.t.call(ctx, &request{op: opContext}, body, out, opts)
 	if err != nil {

@@ -67,6 +67,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- Search hits and context items have an optional `index_failed` (only `true`, next to `freshness: "pending_index"`):
+  indexing that version failed, and it is found by its words only. `fields` on a search accepts the name, and the
+  TypeScript, Python and Go SDKs have it.
 - Integrations: `mirabase-hermes`, a memory provider for Hermes Agent, in development and held back from releases. It
   recalls memories with their source before a turn, and saves each turn to an outbox on disk before sending it, so
   closing Hermes or losing the connection does not lose it (#424).
@@ -193,6 +196,15 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- A text file that was found right after the write no longer disappears from search when indexing it then fails for a
+  reason outside the text: the embedding service did not answer, was over its limit or refused the deployment's request,
+  the worker stopped (out of memory, for one), or the search index or file store did not answer. The latest version stays
+  found by its words until it is reprocessed, replaced or deleted. Its status says `state: "failed"` with
+  `searchable: true`, and its hits carry `index_failed: true`. This covers what was found before the failure: text of up
+  to 64 KiB. Longer files and other formats still need a reprocess, and so do versions that failed before the upgrade.
+- Such a failure now has a code of its own, `embedding_unavailable` or `indexing_interrupted`, instead of `job_failed`,
+  with a message that says what to do. The console shows the reason next to its Reprocess button.
+- The documentation said a file over 64 KiB is found by its first 64 KiB before it is indexed. It is not found until then.
 - Version lists say which versions are only proposed changes. The Space's owner and the agent that proposed the change
   see such a version in the list, and it looked like the file's newest version, even after a reviewer had rejected it. It
   now carries `proposal` (`id`, and `status`: `open`, `approved`, `rejected` or `withdrawn`) in the versions endpoints of

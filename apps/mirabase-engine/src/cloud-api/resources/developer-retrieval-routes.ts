@@ -186,6 +186,7 @@ function freshHit(hit: FreshTextHit, path: string | undefined, url?: string, tim
     // The fresh buffer returns the start of the content, which includes the document head.
     ...statedOf(hit.text, hit.text, times),
     freshness: hit.freshness,
+    ...(hit.indexFailed === undefined ? {} : { index_failed: true as const }),
   }
 }
 

@@ -71,6 +71,8 @@ export type RoutedItem = {
   readonly is_current_version?: boolean
   readonly flags?: readonly RoutedContextFlag[]
   readonly freshness?: "pending_index"
+  /** With `freshness`: indexing gave up, so only the words of this version are searched until it is reprocessed. */
+  readonly index_failed?: true
   readonly memory_kind?: string
   readonly change?: ChangeFact
   /** The distilled memory this source text supports. The source text is the evidence; this is the conclusion. */
@@ -487,7 +489,7 @@ function freshItemOf(hit: FreshTextHit, paths: AssembleInput["paths"], times: As
     entry_id: hit.entryId, version_id: hit.versionId, space_id: hit.spaceId, title: hit.title, text: hit.text,
     citation_id: "c0", source: "knowledge", ...pathOf(paths.get(hit.entryId)), ...passageTimeFields(times?.get(hit.versionId)),
     ...statedDateFields(statedDates?.(hit.entryId, hit.versionId, hit.text)),
-    freshness: hit.freshness, detail: "full", selected_by: "fresh_buffer",
+    freshness: hit.freshness, ...(hit.indexFailed === undefined ? {} : { index_failed: true as const }), detail: "full", selected_by: "fresh_buffer",
   }
 }
 

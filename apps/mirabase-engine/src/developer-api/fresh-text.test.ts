@@ -8,8 +8,8 @@ import type { SpaceAccessMode } from "../access/space-access.js"
 import { MAX_WAITERS_PER_OWNER } from "../change-feed/waiters.js"
 import { withEngineTenant } from "../engine.js"
 import { processOneJob, processUntilIdle } from "../ingest.js"
-import { claimNextJob, createWorkerId, failLeasedJob } from "../jobs/fencing.js"
-import { PermanentProcessingError } from "../processing-contracts.js"
+import { claimNextJob, createWorkerId, failLeasedJob, reclaimExpiredJobs } from "../jobs/fencing.js"
+import { PermanentProcessingError, ProviderUnavailableError } from "../processing-contracts.js"
 import { cancelVersionProcessing } from "../processing/cancel-processing.js"
 import { freshKey, freshTextBranch, settledFreshHits, type FreshTextHit } from "../recall/fresh-text.js"
 import { createMirabaseTenantLifecyclePort } from "../tenancy/tenant-lifecycle.js"
@@ -277,6 +277,153 @@ describe("leaving the buffer", () => {
     expect(await bufferRows()).toHaveLength(1)
     await createMirabaseTenantLifecyclePort(fixture.engine).deleteTenant({ tenantId: TREE_TENANT, idempotencyKey: "fresh-tenant-delete" })
     expect(await bufferRows()).toEqual([])
+  })
+})
+
+describe("indexing that fails for good", () => {
+  type Hit = { readonly entry_id: string; readonly version_id: string; readonly freshness?: string; readonly index_failed?: boolean }
+  const DOWN = () => new ProviderUnavailableError("tei embed failed (500): out of memory at http://10.0.3.7:8080")
+
+  function embeddingFails(error: () => Error): { readonly mockRestore: () => void } {
+    return vi.spyOn(fixture.engine.embedder, "embed").mockImplementation(async () => { throw error() })
+  }
+
+  /** Runs every job until none is left, ignoring the retry delays. */
+  async function exhaust(): Promise<void> {
+    for (let round = 0; round < 8; round += 1) {
+      await processUntilIdle(fixture.engine)
+      await fixture.admin.query("UPDATE jobs SET run_after = now() WHERE status = 'queued'")
+    }
+  }
+
+  async function status(versionId: string): Promise<Record<string, unknown>> {
+    return await (await app.request(`/v2/versions/${versionId}/status`, { headers: keyHeaders(admin.token) })).json() as Record<string, unknown>
+  }
+
+  async function searchApi(query: string, token = admin.token): Promise<readonly Hit[]> {
+    // The words must do on their own: the query cannot be embedded either while the service is down.
+    const response = await app.request("/v2/retrieval/search", { method: "POST", headers: keyHeaders(token), body: JSON.stringify({ query }) })
+    expect(response.status, await response.clone().text()).toBe(200)
+    return (await response.json() as { data: readonly Hit[] }).data
+  }
+
+  test("the text stays findable by words, says so honestly, and a reprocess repairs it", async () => {
+    const write = await files.write("/notes/a.md", `讨论了${WORD}的细节\n`)
+    const [before] = await searchApi(WORD)
+    expect(before).toMatchObject({ entry_id: write.entry.id, freshness: "pending_index" })
+    expect(before).not.toHaveProperty("index_failed")
+
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    expect(await status(write.version_id)).toMatchObject({
+      state: "failed", terminal: true, searchable: true, retryable: true, degraded: false, error: { code: "embedding_unavailable" },
+    })
+    expect(JSON.stringify(await status(write.version_id))).not.toContain("10.0.3.7")
+    expect(await stateAt("/notes/a.md")).toBe("failed")
+    expect(await searchApi(WORD)).toEqual([expect.objectContaining({
+      entry_id: write.entry.id, version_id: write.version_id, freshness: "pending_index", index_failed: true,
+    })])
+    const pack = await app.request("/v2/retrieval/context", {
+      method: "POST", headers: keyHeaders(admin.token), body: JSON.stringify({ task: WORD, tier: "fast", render: "compact" }),
+    })
+    expect(pack.status, await pack.clone().text()).toBe(200)
+    const context = await pack.json() as { items: readonly Hit[]; rendered?: { text: string } }
+    expect(context.items).toEqual([expect.objectContaining({ entry_id: write.entry.id, index_failed: true })])
+    expect(context.rendered?.text).toContain("indexing failed")
+
+    outage.mockRestore()
+    const again = await app.request(`/v2/entries/${write.entry.id}/reprocess`, { method: "POST", headers: keyHeaders(admin.token) })
+    expect(again.status, await again.clone().text()).toBe(202)
+    // Queued again: still found, and no longer marked as failed.
+    expect((await search(WORD)).map((hit) => hit.indexFailed)).toEqual([undefined])
+    await exhaust()
+    expect(await bufferRows()).toEqual([])
+    expect(await stateAt("/notes/a.md")).toBe("indexed")
+    expect(await status(write.version_id)).toMatchObject({ searchable: true, is_current: true })
+    const [repaired] = await searchApi(WORD)
+    expect(repaired?.entry_id).toBe(write.entry.id)
+    expect(repaired).not.toHaveProperty("freshness")
+    expect(repaired).not.toHaveProperty("index_failed")
+  })
+
+  test("a worker that keeps dying while indexing leaves the text findable too", async () => {
+    const write = await files.write("/notes/a.md", `内存不够 ${WORD}\n`)
+    const outage = embeddingFails(DOWN)
+    await processUntilIdle(fixture.engine)
+    outage.mockRestore()
+    await fixture.admin.query("UPDATE jobs SET run_after = now(), attempts = 2 WHERE stage = 'index'")
+    const lease = await claimNextJob(fixture.engine.db, createWorkerId())
+    expect(lease?.stage).toBe("index")
+    await fixture.admin.query("UPDATE jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1", [lease?.id])
+    await reclaimExpiredJobs(fixture.engine.db)
+    expect(await status(write.version_id)).toMatchObject({ state: "failed", searchable: true, error: { code: "indexing_interrupted" } })
+    expect((await search(WORD)).map((hit) => hit.indexFailed)).toEqual([true])
+  })
+
+  test("a refusal that may be about the content, and a permanent failure, take the text out", async () => {
+    for (const [index, error] of [
+      () => new Error("dashscope embed failed (400): data inspection failed"),
+      () => new PermanentProcessingError("no_chunks: test"),
+    ].entries()) {
+      const write = await files.write(`/notes/${String(index)}.md`, `不该找到 ${WORD}\n`)
+      const outage = embeddingFails(error)
+      await exhaust()
+      outage.mockRestore()
+      expect(await status(write.version_id)).toMatchObject({ state: "failed", searchable: false })
+    }
+    expect(await bufferRows()).toEqual([])
+    expect(await search(WORD)).toEqual([])
+  })
+
+  test("a file over 64 KiB was never in the buffer: it says searchable false until it is reprocessed", async () => {
+    const write = await files.write("/big.md", `${WORD}\n\n${"word ".repeat(14 * 1024)}`)
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    expect(await status(write.version_id)).toMatchObject({ state: "failed", searchable: false, retryable: true, error: { code: "embedding_unavailable" } })
+    expect(await searchApi(WORD)).toEqual([])
+    outage.mockRestore()
+  })
+
+  test("deleting the file, or publishing a newer version, takes the failed text out", async () => {
+    const gone = await files.write("/notes/gone.md", `要删的 ${WORD}\n`)
+    const old = await files.write("/notes/old.md", `旧版的 ${WORD}\n`)
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    outage.mockRestore()
+    expect(await search(WORD)).toHaveLength(2)
+    expect((await files.remove("/notes/gone.md")).status).toBe(200)
+    expect((await search(WORD)).map((hit) => hit.entryId)).toEqual([old.entry.id])
+    await files.write("/notes/old.md", "新版 樱桃\n")
+    expect(await search(WORD)).toEqual([])
+    await exhaust()
+    expect(await searchApi(WORD)).toEqual([])
+    expect(await status(old.version_id)).toMatchObject({ searchable: false })
+    expect(await bufferRows()).toEqual([])
+    expect(gone.entry.id).not.toBe(old.entry.id)
+  })
+
+  test("an edit that cannot be indexed is discarded: the previous version is served, not the edit", async () => {
+    const first = await files.write("/notes/a.md", `第一版 ${WORD}\n`)
+    await exhaust()
+    const edit = await files.write("/notes/a.md", "改过的 樱桃\n")
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    outage.mockRestore()
+    expect(await status(edit.version_id)).toMatchObject({ state: "discarded", searchable: false, error: { code: "embedding_unavailable" } })
+    expect(await search("樱桃")).toEqual([])
+    expect((await searchApi(WORD)).map((hit) => hit.version_id)).toEqual([first.version_id])
+  })
+
+  test("a key that may not read the Space does not find the failed text", async () => {
+    await files.write("/notes/a.md", `只有成员 ${WORD}\n`)
+    const outage = embeddingFails(DOWN)
+    await exhaust()
+    outage.mockRestore()
+    expect(await search(WORD)).toHaveLength(1)
+    expect(await search(WORD, { principalId: "principal-carol" })).toEqual([])
+    expect(await search(WORD, { mode: { base: "acl", allowedSpaceIds: [OTHER_SPACE] } })).toEqual([])
+    const narrowed = await fixture.seedKey({ principalId: "principal-alice", allowedSpaceIds: [OTHER_SPACE] })
+    expect(await searchApi(WORD, narrowed.token)).toEqual([])
   })
 })
 

@@ -6,6 +6,7 @@ import { forAudience, readMemoryProcessings, reportsMemoryState, type DistillAva
 import { developerFailure, type DeveloperFailure } from "./resources/developer-failure.js"
 import { entryVisibility, visibleVersionSql } from "../entries/entry-store.js"
 import { errorCodeOf } from "../processing-contracts/error-code.js"
+import { failedButServed } from "../fresh-text/buffer.js"
 
 /**
  * The processing status of one write, pinned to the version that write produced, not to the latest version. Write
@@ -14,7 +15,8 @@ import { errorCodeOf } from "../processing-contracts/error-code.js"
  *
  * Two milestones:
  * - `searchable`: the main chain reached publish (`versions.status = 'published'`), or the fresh buffer is serving
- *   retrieval for it (`entry_fresh_text`);
+ *   retrieval for it (`entry_fresh_text`), which it also does for a `failed` version whose text was read and only
+ *   the indexing gave up;
  * - `processed`: searchable, and the follow-up jobs of this version (vector index write, relations, classification,
  *   summary, memory distillation) have all ended. A distillation parked until the next period (`jobs.parked`) does not
  *   block it: `processed` means nothing more happens without outside action, and `degraded` and `enrichments` give the
@@ -174,7 +176,8 @@ export function writeStatusOf(facts: WriteStatusFacts): WriteStatus {
     case "failed": {
       const error = developerFailure(errorCode(facts.versionError), facts.versionError ?? undefined)
       const retryable = !PERMANENT_FAILURES.has(error.code) && facts.latestVersionId === facts.versionId
-      return done("failed", { error, retryable })
+      const searchable = facts.fresh && facts.latestVersionId === facts.versionId && failedButServed(facts.versionStatus, facts.versionError)
+      return done("failed", { error, retryable, searchable })
     }
     case "discarded":
       return done("discarded", facts.versionError === null ? {} : { error: developerFailure(errorCode(facts.versionError), facts.versionError) })

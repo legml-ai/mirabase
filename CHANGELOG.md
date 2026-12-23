@@ -309,6 +309,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 - A file restored from the trash at the moment one of its processing jobs ended could stay unprocessed for good: it was in
   the tree but not in search, or came back without its memories. The restore's new job was dropped because the old one,
   which had already found the file deleted, still counted as active. The restore now waits for that job to end.
+- The 409 `conflict` "Memory evidence is busy; retry after the current write completes" is now marked `retryable: true`.
+  It said `false`, so an agent that follows the flag gave up and the account memory stayed. The refusal comes from
+  forgetting or undoing an account memory, and from purging an Entry or deleting a Space that such a memory quotes, while
+  another write holds the memory. Nothing is changed by the refused request, and the same request works afterwards.
 - API document, `/llms.txt`, and the README files and comments of the SDKs: they said that reads go on for an account
   with no tokens left or blocked by a debt (Mirabase Cloud only). Searches and context requests get 402
   `balance_insufficient` as well; what goes on is listing, reading, downloading, exporting and deleting stored data.

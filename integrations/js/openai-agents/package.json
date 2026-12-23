@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@mirabase/sdk": "link:../../.sdk/developer",
-    "@openai/agents": "0.22.0"
+    "@openai/agents": "0.24.0"
   },
   "author": "Mirabase",
   "repository": {

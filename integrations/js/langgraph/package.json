@@ -44,8 +44,8 @@
   },
   "devDependencies": {
     "@mirabase/sdk": "link:../../.sdk/developer",
-    "@langchain/core": "1.4.1",
-    "@langchain/langgraph": "1.7.5",
+    "@langchain/core": "1.5.6",
+    "@langchain/langgraph": "1.8.1",
     "@langchain/langgraph-checkpoint": "1.2.3",
     "zod": "4.6.7"
   },

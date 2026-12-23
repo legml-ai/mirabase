@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@mirabase/sdk": "link:../../.sdk/developer",
-    "ai": "7.0.173"
+    "ai": "7.1.15"
   },
   "author": "Mirabase",
   "repository": {

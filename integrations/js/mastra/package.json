@@ -46,9 +46,9 @@
   },
   "devDependencies": {
     "@mirabase/sdk": "link:../../.sdk/developer",
-    "@mastra/core": "1.83.0",
+    "@mastra/core": "1.91.0",
     "zod": "4.6.7",
-    "ai": "7.0.173"
+    "ai": "7.1.15"
   },
   "author": "Mirabase",
   "repository": {

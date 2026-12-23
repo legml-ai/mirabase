@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@mirabase/sdk": "link:../../.sdk/developer",
-    "@langchain/core": "1.4.1"
+    "@langchain/core": "1.5.6"
   },
   "author": "Mirabase",
   "repository": {

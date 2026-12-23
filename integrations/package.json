@@ -17,7 +17,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.12",
+    "@biomejs/biome": "2.6.11",
     "@mirabase/sdk": "link:.sdk/developer",
     "@types/node": "24.19.2",
     "typescript": "6.0.3",

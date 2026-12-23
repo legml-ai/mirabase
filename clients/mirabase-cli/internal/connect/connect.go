@@ -494,7 +494,7 @@ func cursorKeyNote(from, named string) string {
 	if ending == "" {
 		return ""
 	}
-	hidden := fmt.Sprintf("Cursor's Agents Window on macOS and Linux does not pass %s to MCP servers, because the name ends in %s: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/7", from, ending)
+	hidden := fmt.Sprintf("Cursor's Agents Window on macOS and Linux does not pass %s to MCP servers, because the name ends in %s: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/9", from, ending)
 	copied := cursorCopy(from)
 	add := fmt.Sprintf("this line to your shell profile, below the line that sets %s (on Windows, set %s as a user variable with the same value)", from, copied)
 	line := fmt.Sprintf(`  export %s="$%s"`, copied, from)

@@ -6,7 +6,7 @@ Open the link in [`install-link.txt`](install-link.txt) to add the server in one
 export AGENT_AUTH="$AGENT_KEY"
 ```
 
-The copy is there because Cursor's Agents Window on macOS and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, and the server then answers `401` ([Cursor's answer](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/7)). From the version that has the fix, `AGENT_KEY` works again: Cursor announced it for 3.37, and we have not seen it yet.
+The copy is there because Cursor's Agents Window on macOS and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, and the server then answers `401` ([Cursor's answer](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/7)). From the version that has the fix, `AGENT_KEY` works again: Cursor [announced it for 3.37](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/9), and we have not seen it yet.
 
 What you need: Cursor (now Grok Build). On macOS and Linux it reads the variables your shell profile exports, also when you open it from the Dock; a variable set in one terminal only is there when you start Cursor from that terminal (`cursor .`). On Windows, set a user variable named `AGENT_AUTH` to the agent's key. Restart Cursor after a change. To check the connection, open Customize in the sidebar and select MCPs. A server from a repository's `.cursor/mcp.json` is off until you select Enable.
 

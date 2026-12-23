@@ -624,7 +624,7 @@ function cursorCopy(variable: string): string {
 function cursorHides(variable: string): string | undefined {
   const ending = CURSOR_HIDDEN.exec(variable)?.[0];
   if (ending === undefined) return undefined;
-  return `Cursor's Agents Window on macOS and Linux does not pass ${variable} to MCP servers, because the name ends in ${ending}: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/7`;
+  return `Cursor's Agents Window on macOS and Linux does not pass ${variable} to MCP servers, because the name ends in ${ending}: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/9`;
 }
 
 /**

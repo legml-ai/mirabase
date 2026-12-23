@@ -176,7 +176,7 @@ func TestCursorKeepsEverythingElseAndIsIdempotent(t *testing.T) {
 // cursorHides is why Cursor does not see a variable that ends in _KEY, and cursorNote what its step says by default;
 // integrations/mcp prints the same text (test/install.test.ts).
 func cursorHides(name string) string {
-	return "Cursor's Agents Window on macOS and Linux does not pass " + name + " to MCP servers, because the name ends in _KEY: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/7"
+	return "Cursor's Agents Window on macOS and Linux does not pass " + name + " to MCP servers, because the name ends in _KEY: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/9"
 }
 
 var cursorNote = strings.Join([]string{

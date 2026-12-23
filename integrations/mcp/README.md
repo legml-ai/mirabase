@@ -113,7 +113,8 @@ node integrations/mcp/dist/cli.js install
   `export MIRABASE_AUTH="$MIRABASE_API_KEY"`. A name you give with `--key-env` is kept, with a warning when it has
   such an ending. When an earlier version wrote an entry for the same address, running the installer again changes only
   the variable's name in it; your other settings stay. A `mirabase` entry that does not look like the installer's, such
-  as one that starts a command, is left alone, and the entry to add by hand is printed. Cursor announced a fix for 3.37;
+  as one that starts a command, is left alone, and the entry to add by hand is printed. Cursor
+  [announced a fix for 3.37](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/9);
   we have not seen it yet.
 - VS Code's entry goes into `~/.copilot/mcp-config.json` (`$COPILOT_HOME`), a file its default agent reads itself;
   GitHub Copilot CLI reads it too. A `mirabase` entry in the user's `mcp.json` or `.vscode/mcp.json`, where earlier

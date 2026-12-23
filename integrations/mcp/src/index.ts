@@ -50,7 +50,7 @@
  * Changed 2026-12-23:
  * - Cursor's Agents Window on macOS and Linux does not pass a variable whose name ends in `_TOKEN`, `_KEY` or `_SECRET`
  *   to MCP servers: `${env:MIRABASE_API_KEY}` is sent as it stands and the server answers 401. So Cursor's entry names
- *   `MIRABASE_AUTH`. A fix is announced for Cursor 3.37 (forum.cursor.com/t/179948/7).
+ *   `MIRABASE_AUTH`. A fix is announced for Cursor 3.37 (forum.cursor.com/t/179948/9).
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";

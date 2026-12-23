@@ -45,7 +45,7 @@ cursor <your project>
 }
 ```
 
-The entry names a copy of `AGENT_KEY` because Cursor's Agents Window on macOS and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, and the server then answers `401` ([Cursor's answer](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/7)). From the version that has the fix, `AGENT_KEY` works again: Cursor announced it for 3.37, and we have not seen it yet.
+The entry names a copy of `AGENT_KEY` because Cursor's Agents Window on macOS and Linux does not pass a variable to MCP servers when its name ends in `_KEY`, `_TOKEN` or `_SECRET`, and the server then answers `401` ([Cursor's answer](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/7)). From the version that has the fix, `AGENT_KEY` works again: Cursor [announced it for 3.37](https://forum.cursor.com/t/env-name-in-mcp-json-is-not-resolved-when-name-ends-in-token-or-key/179948/9), and we have not seen it yet.
 
 `${env:NAME}` is Cursor's syntax. The file names the variable and never holds the key, so `.cursor/mcp.json` can be committed. Cursor keeps a server from a repository's `.cursor/mcp.json` off until you select Enable.
 

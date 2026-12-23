@@ -34,7 +34,7 @@ const VSCODE_ENTRY = { type: "http", url: "https://api.mirabase.io/mcp/lean", he
 
 /** Why Cursor does not see a variable, and what its step says by default; clients/mirabase-cli prints the same text. */
 const cursorHides = (name: string) =>
-  `Cursor's Agents Window on macOS and Linux does not pass ${name} to MCP servers, because the name ends in _KEY: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/7`;
+  `Cursor's Agents Window on macOS and Linux does not pass ${name} to MCP servers, because the name ends in _KEY: the server then answers 401. A fix is announced for Cursor 3.37: https://forum.cursor.com/t/179948/9`;
 const CURSOR_NOTE = [
   "Cursor reads the key from MIRABASE_AUTH. Add this line to your shell profile, below the line that sets MIRABASE_API_KEY (on Windows, set MIRABASE_AUTH as a user variable with the same value):",
   '  export MIRABASE_AUTH="$MIRABASE_API_KEY"',

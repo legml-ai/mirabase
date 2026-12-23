@@ -583,6 +583,19 @@ describe("the variable Cursor's entry names", () => {
     }
   });
 
+  // `--key-env` takes capitals only, so such a name comes from an entry written by hand.
+  test("the ending counts in any case, in an entry written by hand", () => {
+    expect(() => install(environment, { hosts: ["cursor"], keyEnv: "agent_key", dryRun: true })).toThrow("Not an environment variable name");
+    for (const [variable, ending] of [["agent_key", "_key"], ["cursor_token", "_token"], ["Team_Secret", "_Secret"], ["agent_auth", undefined], ["monkey", undefined]] as const) {
+      seed(path(), JSON.stringify({ mcpServers: { mirabase: entry(variable) } }));
+      const note = install(environment, { existing: "keep" })[0]?.note ?? "";
+      if (ending === undefined) expect(note, variable).not.toContain("does not pass");
+      else expect(note).toContain(`does not pass ${variable} to MCP servers, because the name ends in ${ending}:`);
+      expect(install(environment)[0]).toMatchObject({ status: "written", change: `names MIRABASE_AUTH in place of ${variable}`, note: CURSOR_NOTE });
+      expect(servers()).toEqual({ mirabase: entry("MIRABASE_AUTH") });
+    }
+  });
+
   test("--project: the repository's file gets the same entry and hint", () => {
     const shared = join(cwd, ".cursor", "mcp.json");
     seed(shared, JSON.stringify({ mcpServers: { mirabase: entry("MIRABASE_API_KEY") } }));

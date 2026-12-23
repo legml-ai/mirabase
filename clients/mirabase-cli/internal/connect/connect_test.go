@@ -311,6 +311,29 @@ func TestCursorWarnsByTheEndingOfTheName(t *testing.T) {
 	}
 }
 
+// The ending counts in any case. --key-env takes capitals only, so such a name comes from an entry written by hand.
+func TestCursorSeesALowerCaseEnding(t *testing.T) {
+	for name, hidden := range map[string]bool{
+		"agent_key": true, "cursor_token": true, "Team_Secret": true, "AGENT_key": true,
+		"agent_auth": false, "monkey": false, "key": false, "token_file": false,
+	} {
+		if CursorHides(name) != hidden {
+			t.Errorf("CursorHides(%s) = %v", name, !hidden)
+		}
+	}
+	r := setup(t)
+	if _, err := Connect(r.env, Options{Host: "cursor", KeyEnv: "agent_key", DryRun: true}); err == nil {
+		t.Error("--key-env agent_key was accepted")
+	}
+	file := filepath.Join(r.env.Home, ".cursor", "mcp.json")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	os.WriteFile(file, []byte(`{"mcpServers": {"mirabase": {"url": "https://api.mirabase.io/mcp/lean", "headers": {"Authorization": "Bearer ${env:agent_key}"}}}}`), 0o600)
+	want := Step{Host: "cursor", Status: Written, File: file, Change: "names MIRABASE_AUTH in place of agent_key", Note: cursorNote}
+	if s := r.one(Options{Host: "cursor"}); s != want || !strings.Contains(readFile(t, file), `"Bearer ${env:MIRABASE_AUTH}"`) {
+		t.Fatalf("%+v\n%s", s, readFile(t, file))
+	}
+}
+
 // A repository's file gets the same entry and hint. When that file is left alone, the entry to add by hand has nothing
 // of what the file holds.
 func TestCursorProjectFile(t *testing.T) {

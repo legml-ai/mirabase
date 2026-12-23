@@ -297,6 +297,7 @@
         );
         for (const step of ag.steps || []) {
           if (step.file) card.append(el("div", { class: "agent-file", text: step.target ? `${step.file} -> ${step.target}` : step.file }));
+          if (step.change) card.append(el("div", { class: "agent-note", text: `mirabase connect would change the entry that is there: ${step.change}` }));
           if (step.note) card.append(el("div", { class: "agent-note", text: step.note }));
         }
         card.append(el("div", { class: "controls-inline" }, button(agentButtonLabels[status], "btn btn-primary btn-small", () => connectAgent(ag.host))));

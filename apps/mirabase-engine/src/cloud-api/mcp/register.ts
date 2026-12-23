@@ -106,7 +106,7 @@ function assertNoMcpAuthContextOverrides(payload: unknown, argumentsCheckedByToo
  */
 export type McpTransport = {
   /** `source` is the HTTP request, for transports that read its query string (the developer API `?toolsets=`). */
-  readonly tools: (auth: AuthContext, source: Request) => readonly unknown[]
+  readonly tools: (auth: AuthContext, source: Request) => readonly unknown[] | Promise<readonly unknown[]>
   /** `protocolVersion` has a value only when `negotiation` is set: the protocol version this request is answered in. */
   readonly handle: (payload: unknown, auth: AuthContext, source: Request, protocolVersion: string | undefined) => Promise<McpPayloadResponse>
   /**
@@ -209,7 +209,7 @@ export function registerMcpTransport(app: Hono<CloudHonoEnv>, authServices: Auth
       // document is unchanged.
       ...(negotiation === undefined ? {} : { protocol_versions: negotiation.versions }),
       transport: "streamable-http",
-      tools: transport.tools(auth, context.req.raw),
+      tools: await transport.tools(auth, context.req.raw),
     }, 200, { "Mcp-Protocol-Version": headerVersion })
   })
 

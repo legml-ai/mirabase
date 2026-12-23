@@ -77,6 +77,11 @@ no rows, so it takes no time worth planning for. An engine from before it refuse
   for good. Its reply says so and carries `restorable: false`, and the descriptions of `mira_forget`,
   `mira.memory.forget` and `mira.memory.restore`, the forget line in the instructions and the docs name the exception
   (#512).
+- MCP: a caller that is only a `viewer` in every Space its key reaches is no longer shown tools it cannot use.
+  `tools/list` on `/mcp`, `/mcp/full` and `/mcp/lean` and the handshake instructions went by the key's capabilities
+  alone, so a key that may write listed the write tools and calls to them were refused with 403. These tools are now
+  left out. A caller that is owner or editor of at least one of its Spaces gets the same list as before, and which tools
+  can be called has not changed.
 - `@mirabase/migrate`: write keys now include the item's state-log history (aliases and undone records included), so
   repeated file edits and re-imports after undo within 24 hours write the file instead of replaying an old response.
 - `@mirabase/migrate`: `agents` no longer takes a version, an address or an amount at the start of a line for a numbered

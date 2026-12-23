@@ -233,6 +233,11 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- MCP: a caller that is only a `viewer` in every Space its key reaches is no longer shown tools it cannot use.
+  `tools/list` on `/mcp`, `/mcp/full` and `/mcp/lean` and the handshake instructions went by the key's capabilities
+  alone, so a key that may write listed the write tools and calls to them were refused with 403. These tools are now
+  left out. A caller that is owner or editor of at least one of its Spaces gets the same list as before, and which tools
+  can be called has not changed.
 - All-in-one image: PostgreSQL is told to stop in time when the engine or the model server is slow or stuck. The stop
   waited for both without a limit, so on an overloaded machine `docker stop` could reach its 10 seconds first (exit
   code 137, and PostgreSQL crash recovery at the next start). The engine now gets its drain time plus 3 seconds, 5 in

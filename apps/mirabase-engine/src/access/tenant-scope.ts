@@ -142,6 +142,23 @@ async function readSpaceAccessRole(
 }
 
 /**
+ * Whether the caller is only a viewer: it reaches at least one Space and is neither owner nor editor of any of them, so
+ * every content write is refused whatever its capabilities are. A caller that reaches no Space at all is not one.
+ */
+export async function isViewerEverywhere(queryable: Queryable, auth: AuthContext): Promise<boolean> {
+  const result = await queryable.query<{ readonly viewer: boolean | null }>(
+    `SELECT bool_and(${spaceAccessRoleExpression("l", "$2")} = 'viewer') AS viewer
+       FROM collections AS l
+      WHERE l.tenant = $1
+        AND l.deleted = FALSE
+        AND l.state = 'active'
+        AND ${spaceAccessPredicate("l", "$2", spaceAccessMode(auth))}`,
+    [auth.tenant_id, auth.principal_id],
+  )
+  return result.rows[0]?.viewer === true
+}
+
+/**
  * Content write permission is separate from read visibility: a viewer can read, and only owner and editor can write
  * content to a Space. Invisible is still 404; visible but read-only is an explicit 403 so clients stop retrying the
  * write.

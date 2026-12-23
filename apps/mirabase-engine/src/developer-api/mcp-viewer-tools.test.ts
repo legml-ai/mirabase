@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest"
 
-import { VIEWER_LINE } from "../cloud-api/mcp/write-reach.js"
+import { ACCOUNT_VIEWER_LINE, VIEWER_LINE } from "../cloud-api/mcp/write-reach.js"
 import { keyHeaders } from "./api-key-test-support.js"
 import { TREE_SPACE } from "./tree-test-support.js"
 import { candidateFact, entryIdOf, memoryPath, ok, openWorld, projectMemory, send, setMember, type World } from "./write-root-test-support.js"
@@ -21,6 +21,12 @@ const REFUSED = {
   ],
   "/mcp/lean": ["mira_save", "mira_forget"],
 } as const
+
+/** The ones a person who is only a viewer keeps: they work on account memory, which belongs to no Space. */
+const OWN_MEMORY: Readonly<Record<Path, readonly string[]>> = {
+  "/mcp": ["mira.memory.remember", "mira.memory.forget", "mira.memory.correct"],
+  "/mcp/lean": ["mira_forget"],
+}
 
 type Path = (typeof PATHS)[number]
 type Tool = { readonly name: string }
@@ -138,20 +144,77 @@ test("one Space it can write to is enough to keep the tools; a key limited to th
   expect((await call("/mcp", "mira.files.write", { space_id: second.id, path: "/a.md", content: "a" }, world.agent.token)).isError).not.toBe(true)
 }, 60_000)
 
-test("a person who is only a viewer loses them too, account memory included; a Space of its own brings them back", async () => {
+/** A person (not an Agent) with every capability, who is only a viewer in alice's Space and owns none. */
+async function viewerPerson(): Promise<{ readonly token: string }> {
   await world.fixture.admin.query(`UPDATE principals SET capabilities = (SELECT capabilities FROM principals WHERE id = '${AGENT}') WHERE id = 'principal-reader'`)
   await setMember(world, "principal-reader", { role: "viewer" })
-  const person = await world.fixture.seedKey({ principalId: "principal-reader" })
-  const remember = (): Promise<ToolResult> => call("/mcp", "mira.memory.remember", { scope: "account", kind: "preference", text: "I like tea" }, person.token)
-  for (const path of PATHS) expect(await list(path, person.token)).toEqual(without(await list(path, world.admin.token), REFUSED[path]))
-  // Account memory belongs to no Space, but storing it takes a default Space of one's own. If this call ever works, the
-  // account memory tools belong in the list of such a person.
-  expect((await remember()).isError).toBe(true)
+  return world.fixture.seedKey({ principalId: "principal-reader" })
+}
+
+test("a person who is only a viewer keeps the account memory tools, and they work; a Space of its own brings the rest back", async () => {
+  const shared = await projectMemory(world, "Releases ship on Fridays")
+  const person = await viewerPerson()
+  for (const path of PATHS) {
+    const refused = REFUSED[path].filter((name) => !OWN_MEMORY[path].includes(name))
+    expect(await list(path, person.token)).toEqual(without(await list(path, world.admin.token), refused))
+  }
+
+  /** Calls a tool that must work and returns the memory it answers with. */
+  const works = async (path: Path, name: string, args: unknown): Promise<string> => {
+    const result = await call(path, name, args, person.token)
+    expect(result.isError, `${name}: ${String(result.content[0]?.text)}`).not.toBe(true)
+    return /mem_[0-9a-f]+/u.exec(result.content.map((part) => part.text).join("\n"))?.[0] ?? ""
+  }
+  const remember = (text: string): Promise<string> => works("/mcp", "mira.memory.remember", { scope: "account", kind: "preference", text })
+  const kept = async (): Promise<readonly string[]> =>
+    (await ok<{ readonly data: readonly { readonly text: string }[] }>(await send(world, "GET", "/v2/memories?scope=account", undefined, person.token))).data.map((memory) => memory.text)
+  const corrected = await works("/mcp", "mira.memory.correct", { memory_id: await remember("I like tea"), text: "I like green tea" })
+  expect(await kept()).toEqual(["I like green tea"])
+  await works("/mcp", "mira.memory.forget", { memory_id: corrected })
+  await works("/mcp/lean", "mira_forget", { memory_id: await remember("I like water") })
+  expect(await kept()).toEqual([])
+
+  // What stays hidden does not work on account memory either, and the listed tools still cannot change the Space.
+  const refusedCalls: readonly (readonly [Path, string, unknown])[] = [
+    ["/mcp", "mira.memory.restore", { memory_id: corrected }],
+    ["/mcp/lean", "mira_save", { kind: "memory", content: "I like cake" }],
+    ["/mcp", "mira.memory.remember", { scope: "project", space_id: TREE_SPACE, kind: "preference", text: "For everyone" }],
+    ["/mcp", "mira.memory.forget", { memory_id: shared }],
+  ]
+  for (const [path, name, args] of refusedCalls) expect((await call(path, name, args, person.token)).isError, name).toBe(true)
 
   await ok(await send(world, "POST", "/v2/spaces", { name: "Own" }, person.token))
   for (const path of PATHS) expect(await list(path, person.token)).toEqual(await list(path, world.admin.token))
-  const kept = await remember()
-  expect(kept.isError, kept.content[0]?.text).not.toBe(true)
+}, 60_000)
+
+test("a person's key that cannot write account memory does not list its tools", async () => {
+  await viewerPerson()
+  const limited = await world.fixture.seedKey({ principalId: "principal-reader", allowedSpaceIds: [TREE_SPACE] })
+  const unconfirmed = await world.fixture.seedKey({ principalId: "principal-reader", capabilities: ["knowledge:read", "knowledge:answer", "knowledge:write"] })
+  for (const { token } of [limited, unconfirmed]) {
+    expect((await call("/mcp", "mira.memory.remember", { scope: "account", kind: "preference", text: "I like tea" }, token)).isError).toBe(true)
+    for (const path of PATHS) {
+      expect(await list(path, token)).toEqual(without(await list(path, world.admin.token), REFUSED[path]))
+      expect(await instructions(path, token)).toContain(VIEWER_LINE)
+    }
+  }
+}, 60_000)
+
+test("the instructions of a person who is only a viewer say that account memory can still be saved, and name only listed tools", async () => {
+  const person = await viewerPerson()
+  const full = await instructions("/mcp", person.token)
+  expect(full).toContain(ACCOUNT_VIEWER_LINE)
+  expect(full).not.toContain(VIEWER_LINE)
+  expect(full).toContain("- Memory scopes this key can write: account (follows this person across Spaces).")
+  const lean = await instructions("/mcp/lean", person.token)
+  // `mira_save` writes to a Space only, so here nothing can be saved.
+  expect(lean).toContain(VIEWER_LINE)
+  expect(lean).toContain("mira_forget when asked, only for this person's account memories")
+  expect(lean.length).toBeLessThanOrEqual(1200)
+  for (const [path, text, pattern] of [["/mcp", full, /mira(?:\.[a-z]+)+/gu], ["/mcp/lean", lean, /mira_[a-z_]+/gu]] as const) {
+    const listed = names(await list(path, person.token))
+    for (const name of text.match(pattern) ?? []) expect(listed, name).toContain(name)
+  }
 }, 60_000)
 
 test("the instructions of a viewer name only listed tools and say who can change the role", async () => {

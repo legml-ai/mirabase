@@ -1716,7 +1716,7 @@ export function availableDeveloperMcpTools(
   auth: AuthContext, lanes: CloudApiLanes, features: DeveloperMcpFeatures = NO_FEATURES, protocolVersion?: string,
   /** The toolsets asked for with `?toolsets=`; every toolset when omitted. */
   toolsets?: readonly DeveloperMcpToolset[],
-  /** The caller is a viewer in every Space it reaches (`isViewerOnly`): no write tool can work. */
+  /** The caller is a viewer in every Space it reaches (`isViewerOnly`): only what `worksForViewer` lets through is listed. */
   viewerOnly = false,
 ) {
   const scoped = keyMetadataScope(auth) !== undefined
@@ -1728,7 +1728,7 @@ export function availableDeveloperMcpTools(
     .filter((candidate) => toolsets === undefined || candidate.group === undefined || toolsets.includes(candidate.group))
     .filter((candidate) => servesLane(lanes, candidate.lane))
     .filter((candidate) => hasCapability(auth, candidate.requiredCapability))
-    .filter((candidate) => !viewerOnly || worksForViewer(candidate))
+    .filter((candidate) => !viewerOnly || worksForViewer(candidate, auth))
     // Without an answer model the tool could only answer 503 `answer_not_configured`: do not invite the call.
     .filter((candidate) => features.answerUnavailable !== true || candidate.name !== "mira.answer")
     // A key with a metadata scope is shown only the tools that work; see `METADATA_SCOPE_MCP_TOOLS`. Unlisted tools can
@@ -1741,7 +1741,7 @@ export function availableDeveloperMcpTools(
   const plugins = scoped ? [] : pluginTools()
     .filter((candidate) => servesLane(lanes, candidate.lane))
     .filter((candidate) => hasCapability(auth, candidate.requiredCapability))
-    .filter((candidate) => !viewerOnly || worksForViewer(candidate))
+    .filter((candidate) => !viewerOnly || worksForViewer(candidate, auth))
     .map(listing)
   return plugins.length === 0 ? builtIn : [...builtIn, ...plugins]
 }

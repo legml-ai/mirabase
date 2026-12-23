@@ -282,8 +282,8 @@ no rows, so it takes no time worth planning for. An engine from before it refuse
 - MCP: a caller that is only a `viewer` in every Space its key reaches is no longer shown tools it cannot use.
   `tools/list` on `/mcp`, `/mcp/full` and `/mcp/lean` and the handshake instructions went by the key's capabilities
   alone, so a key that may write listed the write tools and calls to them were refused with 403. These tools are now
-  left out. A caller that is owner or editor of at least one of its Spaces gets the same list as before, and which tools
-  can be called has not changed.
+  left out. A person who is only a viewer keeps the tools that work on their own account memory. A caller that is owner
+  or editor of at least one of its Spaces gets the same list as before, and which tools can be called has not changed.
 - A person who owns no Space can save account memories. `POST /v2/memories` with `scope: "account"`, and
   `mira.memory.remember` over MCP, answered 500 `internal_error` for everyone added with `POST /v2/principals` or on the
   console's Members page until they owned a Space, also when they were an editor of someone else's. Saving one still

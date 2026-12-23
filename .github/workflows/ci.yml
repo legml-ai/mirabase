@@ -241,6 +241,7 @@ jobs:
           pnpm -C examples/mcp-setup test
           pnpm -C examples/propose-and-approve test
           pnpm -C examples/open-multi-agent test
+          pnpm -C examples/react-to-changes test
       - name: Python examples install from their lockfiles
         run: |
           (cd examples/core-loop && uv sync --locked)

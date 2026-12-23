@@ -11,3 +11,4 @@ packages:
   - "sandcastle-memory"
   - "battle-training-mcp"
   - "open-multi-agent"
+  - "react-to-changes"
